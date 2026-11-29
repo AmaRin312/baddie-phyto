@@ -51,6 +51,11 @@ export async function leaveBattleRoom(
   roomId: string,
   requestedSeat: BattlePlayerSeat
 ) {
+  // Release stale seats before comparing the current account with the room.
+  // This lets a participant leave even when an earlier tab-close request was
+  // missed, while the cleanup RPC only removes seats past the inactivity limit.
+  await cleanupExpiredBattleRooms();
+
   const { data: userData, error: userError } = await supabase.auth.getUser();
   const userId = userData.user?.id;
   if (userError || !userId) {
