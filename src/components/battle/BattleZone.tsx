@@ -21,6 +21,14 @@ import type { CardImageRecord, CardRecord } from "@/types/baddiePhyto";
 const SET_AREA_CARDS_PER_COLUMN = 4;
 const LAEVATEINN_SET_AREA_CARDS_PER_COLUMN = 2;
 const EMPTY_EFFECTS: string[] = [];
+const OPPONENT_VIEWER_ZONES = new Set<BattleZoneId>([
+  "center",
+  "left",
+  "right",
+  "item",
+  "set",
+  "resolution"
+]);
 
 type BattleZoneProps = {
   zoneId: BattleZoneId;
@@ -430,6 +438,49 @@ function BattleZoneComponent({
     setIsDragOverZone(false);
   }
 
+  function handleCardClick(event: MouseEvent<HTMLButtonElement>, card: BattleCard) {
+    event.stopPropagation();
+    if (playerId !== "self") return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    onSelectCard(card, {
+      shiftKey: event.shiftKey,
+      playerId,
+      anchor: { right: rect.right, bottom: rect.bottom }
+    });
+  }
+
+  function handleCardDoubleClick(
+    event: MouseEvent<HTMLButtonElement>,
+    card: BattleCard,
+    openZone = false
+  ) {
+    event.stopPropagation();
+    if (playerId === "opponent") {
+      if (zoneId === "drop") {
+        onDoubleClickZone?.(zoneId, event, playerId);
+      } else if (
+        OPPONENT_VIEWER_ZONES.has(zoneId) &&
+        shouldShowFace(card, playerId)
+      ) {
+        onDoubleClickCard(card, { playerId });
+      }
+      return;
+    }
+
+    if (openZone) onDoubleClickZone?.(zoneId, event, playerId);
+    else onDoubleClickCard(card, { playerId });
+  }
+
+  function handleCardContextMenu(
+    event: MouseEvent<HTMLButtonElement>,
+    card: BattleCard
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (playerId === "self") onContextMenuCard(card, event, playerId);
+  }
+
   return (
     <div
       ref={setZoneRef}
@@ -466,6 +517,7 @@ function BattleZoneComponent({
       onDrop={handleZoneDrop}
       onDoubleClick={(event) => {
         if (event.defaultPrevented) return;
+        if (playerId === "opponent" && zoneId !== "drop") return;
         onDoubleClickZone?.(zoneId, event, playerId);
       }}
       onContextMenu={(event) => {
@@ -513,22 +565,9 @@ function BattleZoneComponent({
                   onDragStartCard(battleCard, playerId);
                 }}
                 onDragEnd={onDragEndCard}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  onSelectCard(battleCard, {
-                    shiftKey: event.shiftKey,
-                    playerId,
-                    anchor: { right: rect.right, bottom: rect.bottom }
-                  });
-                }}
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                  onDoubleClickCard(battleCard, { playerId });
-                }}
-                onContextMenu={(event) =>
-                  onContextMenuCard(battleCard, event, playerId)
-                }
+                onClick={(event) => handleCardClick(event, battleCard)}
+                onDoubleClick={(event) => handleCardDoubleClick(event, battleCard)}
+                onContextMenu={(event) => handleCardContextMenu(event, battleCard)}
               >
                 <BoardCard
                   card={card}
@@ -649,22 +688,9 @@ function BattleZoneComponent({
                   setDropTargetStackId(null);
                   onDragEndCard();
                 }}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  onSelectCard(areaTopCard, {
-                    shiftKey: event.shiftKey,
-                    playerId,
-                    anchor: { right: rect.right, bottom: rect.bottom }
-                  });
-                }}
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                  onDoubleClickCard(areaTopCard, { playerId });
-                }}
-                onContextMenu={(event) =>
-                  onContextMenuCard(areaTopCard, event, playerId)
-                }
+                onClick={(event) => handleCardClick(event, areaTopCard)}
+                onDoubleClick={(event) => handleCardDoubleClick(event, areaTopCard)}
+                onContextMenu={(event) => handleCardContextMenu(event, areaTopCard)}
               >
                 {attachedCards.map((soulCard, soulIndex) => {
                   const attachedCardRecord = cardMap.get(soulCard.cardId);
@@ -793,22 +819,9 @@ function BattleZoneComponent({
                     onDragStartCard(gaugeCard, playerId);
                   }}
                   onDragEnd={onDragEndCard}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    onSelectCard(gaugeCard, {
-                      shiftKey: event.shiftKey,
-                      playerId,
-                      anchor: { right: rect.right, bottom: rect.bottom }
-                    });
-                  }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    onDoubleClickCard(gaugeCard, { playerId });
-                  }}
-                  onContextMenu={(event) =>
-                    onContextMenuCard(gaugeCard, event, playerId)
-                  }
+                  onClick={(event) => handleCardClick(event, gaugeCard)}
+                  onDoubleClick={(event) => handleCardDoubleClick(event, gaugeCard)}
+                  onContextMenu={(event) => handleCardContextMenu(event, gaugeCard)}
                   onDragOver={(event) => {
                     if (!canDrop) return;
                     if (isGaugeOverSetArea(event)) {
@@ -859,24 +872,11 @@ function BattleZoneComponent({
                 onDragStartCard(topCard, playerId);
               }}
               onDragEnd={onDragEndCard}
-              onClick={(event) => {
-                event.stopPropagation();
-                const rect = event.currentTarget.getBoundingClientRect();
-                onSelectCard(topCard, {
-                  shiftKey: event.shiftKey,
-                  playerId,
-                  anchor: { right: rect.right, bottom: rect.bottom }
-                });
-              }}
-              onDoubleClick={(event) => {
-                event.stopPropagation();
-                if (zoneId === "drop" || zoneId === "deck") {
-                  onDoubleClickZone?.(zoneId, event, playerId);
-                  return;
-                }
-                onDoubleClickCard(topCard, { playerId });
-              }}
-              onContextMenu={(event) => onContextMenuCard(topCard, event, playerId)}
+              onClick={(event) => handleCardClick(event, topCard)}
+              onDoubleClick={(event) =>
+                handleCardDoubleClick(event, topCard, zoneId === "drop" || zoneId === "deck")
+              }
+              onContextMenu={(event) => handleCardContextMenu(event, topCard)}
               onDragOver={(event) => {
                 if (!canDrop) return;
                 event.preventDefault();

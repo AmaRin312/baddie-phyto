@@ -494,6 +494,8 @@ export function BattleController() {
     player2: 0
   });
   const blockedSaveSeatsRef = useRef(new Set<BattlePlayerSeat>());
+  const playerStateSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingPlayerStateSavesRef = useRef(0);
 
   function mergePlayerStates(
     state: BattleState,
@@ -1597,19 +1599,17 @@ export function BattleController() {
     if (!hasSelfPlayerStateChanged(previousState, nextState)) return;
     if (blockedSaveSeatsRef.current.has(selfSeat)) return;
 
+    pendingPlayerStateSavesRef.current += 1;
     setSavingSeatKeys((current) => Array.from(new Set([...current, selfSeat])));
     setSyncMessage("");
 
-    void saveSyncedPlayerBattleState({
-      roomId,
-      seatKey: selfSeat,
-      state: nextState.players.self,
-      expectedVersion: playerVersionsRef.current[selfSeat] ?? 0
-    }).then(async (result) => {
-      setSavingSeatKeys((current) =>
-        current.filter((item) => item !== selfSeat)
-      );
-
+    const saveState = async () => {
+      const result = await saveSyncedPlayerBattleState({
+        roomId,
+        seatKey: selfSeat,
+        state: nextState.players.self,
+        expectedVersion: playerVersionsRef.current[selfSeat] ?? 0
+      });
       if (result.error || !result.data) {
         setRealtimeStatus("error");
         setSyncMessage(
@@ -1629,13 +1629,15 @@ export function BattleController() {
           rememberPlayerVersion(selfSeat, latestSeat.version);
           setRealtimeStatus("connected");
           setSyncMessage("");
-          setBattleState((current) =>
-            current
-              ? mergePlayerStates(current, {
-                  self: latestSeat.state
-                })
-              : current
-          );
+          if (pendingPlayerStateSavesRef.current === 1) {
+            setBattleState((current) =>
+              current
+                ? mergePlayerStates(current, {
+                    self: latestSeat.state
+                  })
+                : current
+            );
+          }
           return;
         }
 
@@ -1680,7 +1682,26 @@ export function BattleController() {
       }
 
       rememberPlayerVersion(selfSeat, result.data.version);
-    });
+    };
+
+    playerStateSaveQueueRef.current = playerStateSaveQueueRef.current
+      .then(saveState)
+      .catch((error: unknown) => {
+        console.error("PlayerState synchronization failed.", error);
+        setRealtimeStatus("error");
+        setSyncMessage(`${selfSeat}側の同期保存に失敗しました。再読み込みまたは再操作で再試行できます。`);
+      })
+      .finally(() => {
+        pendingPlayerStateSavesRef.current = Math.max(
+          0,
+          pendingPlayerStateSavesRef.current - 1
+        );
+        if (pendingPlayerStateSavesRef.current === 0) {
+          setSavingSeatKeys((current) =>
+            current.filter((item) => item !== selfSeat)
+          );
+        }
+      });
   }
 
   function isAllowedSelfSideCommand(command: BattleCommand) {
@@ -2860,7 +2881,20 @@ export function BattleController() {
     input?: { playerId?: "self" | "opponent" }
   ) {
     const playerId = input?.playerId ?? "self";
-    if (playerId !== "self") return;
+    if (playerId === "opponent") {
+      if (![
+        "center",
+        "left",
+        "right",
+        "item",
+        "set",
+        "resolution"
+      ].includes(card.zoneId) || !canDisplayInViewer(card, playerId)) {
+        return;
+      }
+      setViewer(card.instanceId, { force: true });
+      return;
+    }
     if (!["center", "left", "right", "item", "buddy"].includes(card.zoneId)) return;
 
     executeShortcutCommand({
@@ -2876,12 +2910,12 @@ export function BattleController() {
     event: MouseEvent<HTMLElement>,
     playerId: BattlePlayerId
   ) {
-    if (playerId !== "self") return;
     event.stopPropagation();
     if (zoneId === "drop") {
       setDropBrowserPlayerId(playerId);
       return;
     }
+    if (playerId !== "self") return;
     if (zoneId === "deck" && (battleState?.players.self.zones.deck.cards.length ?? 0) > 0) {
       setPendingDeckCountPopup({
         x: Math.max(8, Math.min(event.clientX, window.innerWidth - 228)),
