@@ -121,9 +121,10 @@ export async function leaveBattleRoom(
           : null;
 
   if (!actualSeat) {
-    return {
-      error: "このルームに現在のアカウントの参加記録がありません。対戦開始画面から再入室してください。"
-    };
+    // The account is already out of this room. Treat leaving as idempotent
+    // success so a stale URL or a seat owned by another account cannot trap
+    // the user on the battle board. Never clear another participant's seat.
+    return { error: null };
   }
 
   const { data, error } = await supabase.rpc("leave_battle_room", {

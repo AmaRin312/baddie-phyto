@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
+import { trimPlayerActivityLogs } from "@/lib/battle/battleActivityLogs";
 import {
   finishBattleSaveMeasurement,
   startBattleSaveMeasurement
@@ -103,7 +104,7 @@ function toSyncedPlayerState(row: BattlePlayerStateRow): SyncedPlayerBattleState
     seatKey: row.seat_key,
     ownerId: row.owner_id,
     version: row.version,
-    state: row.state,
+    state: trimPlayerActivityLogs(row.state),
     updatedBy: row.updated_by,
     updatedAt: row.updated_at
   };
@@ -143,14 +144,15 @@ export async function saveSyncedPlayerBattleState(input: {
   error: string | null;
   versionConflict: boolean;
 }> {
+  const state = trimPlayerActivityLogs(input.state);
   const measurement = startBattleSaveMeasurement(
     `battle_player_states:${input.seatKey}`,
-    input.state
+    state
   );
   const args = {
     p_room_id: input.roomId,
     p_seat_key: input.seatKey,
-    p_state: input.state,
+    p_state: state,
     p_expected_version: input.expectedVersion
   };
   let { data, error } = await supabase.rpc("save_battle_player_state_compact", args);

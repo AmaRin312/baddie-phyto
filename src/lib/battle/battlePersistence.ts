@@ -3,6 +3,7 @@ import {
   finishBattleSaveMeasurement,
   startBattleSaveMeasurement
 } from "@/lib/battle/battlePerfMetrics";
+import { trimBattleActivityLogs } from "@/lib/battle/battleActivityLogs";
 import type { BattleState } from "@/types/battle";
 
 type BattleStateRow = {
@@ -17,7 +18,7 @@ type BattleStateRow = {
 
 function normalizeBattleState(state: BattleState): BattleState {
   return {
-    ...state,
+    ...trimBattleActivityLogs(state),
     version: state.version ?? 0
   };
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { supabase } from "@/lib/supabase/client";
 import {
   BattleActionPopup,
   type BattleActionPopupAction
@@ -24,6 +25,7 @@ import {
   getAreaStacks,
   isAreaStackZone
 } from "@/lib/battle/battleActions";
+import { BATTLE_ACTIVITY_LOG_LIMIT } from "@/lib/battle/battleActivityLogs";
 import { isBattleShortcutBlocked } from "@/lib/battle/battleShortcutBlocker";
 import {
   BATTLE_TEXT_COMMANDS,
@@ -40,7 +42,8 @@ import {
   leaveBattleRoomBeforeDeckSelection,
   preserveBattleRoomForNavigation,
   touchBattleRoom,
-  updateBattleRoomDeck
+  updateBattleRoomDeck,
+  type BattleRoomRecord
 } from "@/lib/battle/battleRooms";
 import {
   createBattleAbilityNotification,
@@ -493,9 +496,15 @@ export function BattleController() {
     player1: 0,
     player2: 0
   });
+  const playerUpdatedAtRef = useRef<Record<BattlePlayerSeat, string | null>>({
+    player1: null,
+    player2: null
+  });
   const blockedSaveSeatsRef = useRef(new Set<BattlePlayerSeat>());
   const playerStateSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingPlayerStateSavesRef = useRef(0);
+  const opponentPresenceRefreshIdRef = useRef(0);
+  const opponentRoomIdentityRef = useRef<string | null | undefined>(undefined);
 
   function mergePlayerStates(
     state: BattleState,
@@ -569,6 +578,51 @@ export function BattleController() {
       [seatKey]: version
     };
   }
+
+  const applySyncedPlayerState = useCallback((
+    syncedPlayer: SyncedPlayerBattleState,
+    currentSeat: BattlePlayerSeat
+  ) => {
+    const latestUpdatedAt = playerUpdatedAtRef.current[syncedPlayer.seatKey];
+    if (latestUpdatedAt && syncedPlayer.updatedAt < latestUpdatedAt) return false;
+
+    const currentVersion = playerVersionsRef.current[syncedPlayer.seatKey] ?? 0;
+    if (syncedPlayer.version <= currentVersion) {
+      const isRecreatedRow =
+        syncedPlayer.version < currentVersion &&
+        Boolean(latestUpdatedAt && syncedPlayer.updatedAt > latestUpdatedAt);
+      if (!isRecreatedRow) return false;
+      playerVersionsRef.current = {
+        ...playerVersionsRef.current,
+        [syncedPlayer.seatKey]: 0
+      };
+    }
+
+    playerVersionsRef.current = {
+      ...playerVersionsRef.current,
+      [syncedPlayer.seatKey]: Math.max(
+        playerVersionsRef.current[syncedPlayer.seatKey] ?? 0,
+        syncedPlayer.version
+      )
+    };
+    playerUpdatedAtRef.current[syncedPlayer.seatKey] = syncedPlayer.updatedAt;
+    const playerId = getBattleStatePlayerKeyForSeat({
+      seatKey: syncedPlayer.seatKey,
+      selfSeat: currentSeat
+    });
+    setBattleState((current) =>
+      current
+        ? {
+            ...current,
+            players: {
+              ...current.players,
+              [playerId]: syncedPlayer.state
+            }
+          }
+        : current
+    );
+    return true;
+  }, []);
 
   const loadBattle = useCallback(async () => {
     if (!deckId) {
@@ -855,6 +909,7 @@ export function BattleController() {
         const syncedSeat = syncedSeats[seatKey];
         if (syncedSeat) {
           rememberPlayerVersion(seatKey, syncedSeat.version);
+          playerUpdatedAtRef.current[seatKey] = syncedSeat.updatedAt;
         }
       });
 
@@ -1083,33 +1138,157 @@ export function BattleController() {
     }));
   }, [isRealtimeBattle, roomId, selfSeat]);
 
+  const refreshOpponentPresence = useCallback(async () => {
+    if (!isRealtimeBattle || !roomId || !selfSeat) return;
+
+    const refreshId = ++opponentPresenceRefreshIdRef.current;
+    const roomResult = await loadBattleRoom(roomId);
+    if (refreshId !== opponentPresenceRefreshIdRef.current) return;
+    if (roomResult.error || !roomResult.data) {
+      if (roomResult.error) {
+        console.warn("Battle room presence refresh failed.", roomResult.error);
+      }
+      return;
+    }
+
+    const opponentUserId = selfSeat === "player1"
+      ? roomResult.data.guest_user_id
+      : roomResult.data.host_user_id;
+    const opponentSeat = getOpponentSeat(selfSeat);
+    const opponentIsPresent = Boolean(
+      opponentUserId && roomResult.data.status !== "disbanded"
+    );
+    const opponentDeckId = selfSeat === "player1"
+      ? roomResult.data.guest_deck_id
+      : roomResult.data.host_deck_id;
+    const opponentIdentity = opponentIsPresent
+      ? `${opponentUserId}:${opponentDeckId ?? ""}`
+      : null;
+    if (opponentRoomIdentityRef.current !== opponentIdentity) {
+      replacePlayerVersion(opponentSeat, 0);
+      playerUpdatedAtRef.current[opponentSeat] = null;
+      opponentRoomIdentityRef.current = opponentIdentity;
+    }
+    setOpponentPresent(opponentIsPresent);
+    if (!opponentIsPresent) {
+      setBattleState((current) =>
+        current
+          ? mergePlayerStates(current, {
+              opponent: createEmptyBattleState().players.opponent
+            })
+          : current
+      );
+      return;
+    }
+
+    const playerStatesResult = await loadSyncedPlayerBattleStates(roomId);
+    if (refreshId !== opponentPresenceRefreshIdRef.current) return;
+    if (playerStatesResult.error) {
+      console.warn("Opponent PlayerState refresh failed.", playerStatesResult.error);
+      return;
+    }
+
+    const syncedOpponent = playerStatesResult.data[opponentSeat];
+    if (!syncedOpponent) {
+      setBattleState((current) =>
+        current
+          ? mergePlayerStates(current, {
+              opponent: createEmptyBattleState().players.opponent
+            })
+          : current
+      );
+      return;
+    }
+
+    applySyncedPlayerState(syncedOpponent, selfSeat);
+  }, [applySyncedPlayerState, isRealtimeBattle, roomId, selfSeat]);
+
+  useEffect(() => {
+    if (!isRealtimeBattle || !roomId || !isBattleLoaded || !selfSeat) return;
+
+    let lastRoomFingerprint = "";
+    let lastResumeRefreshAt = 0;
+    const channel = supabase
+      .channel(`battle-room-presence:${roomId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "battle_rooms",
+          filter: `room_id=eq.${roomId}`
+        },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            setOpponentPresent(false);
+            return;
+          }
+
+          const room = payload.new as BattleRoomRecord;
+          const fingerprint = [
+            room.status,
+            room.host_user_id,
+            room.guest_user_id,
+            room.host_deck_id,
+            room.guest_deck_id
+          ].join(":");
+          if (fingerprint === lastRoomFingerprint) return;
+          lastRoomFingerprint = fingerprint;
+          void refreshOpponentPresence();
+          void refreshOpponentSupplyMetadata();
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          void refreshOpponentPresence();
+          void refreshOpponentSupplyMetadata();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.warn("Battle room presence subscription failed.", status);
+        }
+      });
+
+    const refreshAfterResume = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastResumeRefreshAt < 5_000) return;
+      lastResumeRefreshAt = now;
+      void refreshOpponentPresence();
+      void refreshOpponentSupplyMetadata();
+    };
+    document.addEventListener("visibilitychange", refreshAfterResume);
+    window.addEventListener("focus", refreshAfterResume);
+    window.addEventListener("online", refreshAfterResume);
+
+    return () => {
+      document.removeEventListener("visibilitychange", refreshAfterResume);
+      window.removeEventListener("focus", refreshAfterResume);
+      window.removeEventListener("online", refreshAfterResume);
+      void supabase.removeChannel(channel);
+    };
+  }, [
+    isBattleLoaded,
+    isRealtimeBattle,
+    refreshOpponentPresence,
+    refreshOpponentSupplyMetadata,
+    roomId,
+    selfSeat
+  ]);
+
   useEffect(() => {
     if (!isRealtimeBattle || !roomId || !isBattleLoaded || !selfSeat) return;
 
     const channel = subscribeSyncedPlayerBattleStates({
       roomId,
-      onStatusChange: setRealtimeStatus,
+      onStatusChange: (status) => {
+        setRealtimeStatus(status);
+        if (status === "connected") void refreshOpponentPresence();
+      },
       onError: setSyncMessage,
       onPlayerState: (syncedPlayer) => {
-        const currentVersion =
-          playerVersionsRef.current[syncedPlayer.seatKey] ?? 0;
-        if (syncedPlayer.version <= currentVersion) return;
-
-        rememberPlayerVersion(syncedPlayer.seatKey, syncedPlayer.version);
-        const playerId = getBattleStatePlayerKeyForSeat({
-          seatKey: syncedPlayer.seatKey,
-          selfSeat
-        });
-        if (playerId === "opponent") {
+        if (syncedPlayer.seatKey === getOpponentSeat(selfSeat)) {
           setOpponentPresent(true);
         }
-        setBattleState((current) =>
-          current
-            ? mergePlayerStates(current, {
-                [playerId]: syncedPlayer.state
-              })
-            : current
-        );
+        applySyncedPlayerState(syncedPlayer, selfSeat);
       }
     });
 
@@ -1119,6 +1298,7 @@ export function BattleController() {
   }, [
     isBattleLoaded,
     isRealtimeBattle,
+    refreshOpponentPresence,
     roomId,
     selfSeat
   ]);
@@ -1566,7 +1746,9 @@ export function BattleController() {
         ...state.players,
         self: {
           ...player,
-          activityLogs: [...(player.activityLogs ?? []), ...entries].slice(-30)
+          activityLogs: [...(player.activityLogs ?? []), ...entries].slice(
+            -BATTLE_ACTIVITY_LOG_LIMIT
+          )
         }
       }
     };
