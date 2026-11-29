@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardViewer } from "@/components/cards/CardViewer";
 import { AppCard } from "@/components/common/card/AppCard";
 import { AppShell } from "@/components/common/layout/AppShell";
+import { supabase } from "@/lib/supabase/client";
 import { getOrCreateProfile, loadProfileNicknamesByIds } from "@/lib/auth/getOrCreateProfile";
 import {
   joinBattleRoom,
@@ -116,6 +117,9 @@ export function BattleStartPanel() {
     earthCardId: string;
   } | null>(null);
   const [rooms, setRooms] = useState<BattleRoomRecord[]>([]);
+  const roomsRef = useRef<BattleRoomRecord[]>([]);
+  const roomsRefreshPendingRef = useRef(false);
+  const roomsRefreshQueuedRef = useRef(false);
   const [currentUserId, setCurrentUserId] = useState("");
   const [selectedBattleMode, setSelectedBattleMode] = useState<"solo" | "match" | null>(null);
   const [selectedDeckId, setSelectedDeckId] = useState("");
@@ -214,27 +218,66 @@ export function BattleStartPanel() {
   );
 
   const refreshRooms = useCallback(async () => {
-    setRoomsLoading(true);
-    const result = await loadActiveBattleRooms();
-    if (result.error) {
-      setMessage(
-        "ルーム一覧の読み込みに失敗しました。battle_rooms SQL が未適用の可能性があります。"
-      );
-    } else {
-      setRooms(result.data);
+    if (roomsRefreshPendingRef.current) {
+      roomsRefreshQueuedRef.current = true;
+      return;
     }
-    setRoomsLoading(false);
+    roomsRefreshPendingRef.current = true;
+    setRoomsLoading(true);
+    try {
+      const result = await loadActiveBattleRooms();
+      if (result.error) {
+        setMessage(
+          "ルーム一覧の読み込みに失敗しました。battle_rooms SQL が未適用の可能性があります。"
+        );
+      } else {
+        roomsRef.current = result.data;
+        setRooms(result.data);
+      }
+    } finally {
+      roomsRefreshPendingRef.current = false;
+      setRoomsLoading(false);
+      if (roomsRefreshQueuedRef.current) {
+        roomsRefreshQueuedRef.current = false;
+        window.setTimeout(() => void refreshRooms(), 0);
+      }
+    }
   }, []);
 
   useEffect(() => {
     if (selectedBattleMode !== "match") return;
     void refreshRooms();
-    const refreshOnFocus = () => void refreshRooms();
-    window.addEventListener("focus", refreshOnFocus);
-    const intervalId = window.setInterval(refreshOnFocus, 60_000);
+    const channel = supabase
+      .channel("battle-room-occupancy-list")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "battle_rooms" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            void refreshRooms();
+            return;
+          }
+
+          const updatedRoom = payload.new as BattleRoomRecord;
+          const currentRoom = roomsRef.current.find(
+            (room) => room.room_id === updatedRoom.room_id
+          );
+          const occupiedCount = (room: BattleRoomRecord) =>
+            Number(Boolean(room.host_user_id)) + Number(Boolean(room.guest_user_id));
+
+          // Heartbeats also update battle_rooms. Ignore those events and only
+          // fetch the room list when the number of occupied seats changes.
+          if (!currentRoom || occupiedCount(currentRoom) !== occupiedCount(updatedRoom)) {
+            void refreshRooms();
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void refreshRooms();
+      });
+
     return () => {
-      window.removeEventListener("focus", refreshOnFocus);
-      window.clearInterval(intervalId);
+      void supabase.removeChannel(channel);
     };
   }, [refreshRooms, selectedBattleMode]);
 

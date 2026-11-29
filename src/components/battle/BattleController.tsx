@@ -38,6 +38,7 @@ import {
   loadBattleRoom,
   markBattleRoomActivity,
   leaveBattleRoomBeforeDeckSelection,
+  preserveBattleRoomForNavigation,
   touchBattleRoom,
   updateBattleRoomDeck
 } from "@/lib/battle/battleRooms";
@@ -957,6 +958,7 @@ export function BattleController() {
       return;
     }
 
+    preserveBattleRoomForNavigation(roomId, selfSeat);
     window.location.href = buildBattleUrl({
       deckId: effectiveRoomDeckSelectionId,
       roomId,
@@ -975,6 +977,7 @@ export function BattleController() {
       setRoomDeckSelectionError(result.error);
       return;
     }
+    preserveBattleRoomForNavigation(roomId, selfSeat);
     window.location.href = "/battle";
   }
 
@@ -1870,6 +1873,9 @@ export function BattleController() {
       }
 
       void cleanupExpiredBattleRooms();
+      if (isRealtimeBattle && selfSeat) {
+        preserveBattleRoomForNavigation(roomId, selfSeat);
+      }
       window.location.href = "/battle";
     } catch (error) {
       console.error(error);
@@ -2245,6 +2251,7 @@ export function BattleController() {
       return;
     }
 
+    preserveBattleRoomForNavigation(roomId, selfSeat);
     window.location.href = buildBattleUrl({
       deckId: resolvedDeckChangeTargetId,
       roomId,

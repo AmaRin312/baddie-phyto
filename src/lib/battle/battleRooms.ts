@@ -47,6 +47,38 @@ export async function cleanupExpiredBattleRooms() {
   return { error };
 }
 
+const KEEP_ROOM_ON_PAGEHIDE_KEY = "baddie-phyto:keep-battle-room-on-pagehide";
+
+export function preserveBattleRoomForNavigation(roomId: string, seat: BattlePlayerSeat) {
+  try {
+    sessionStorage.setItem(
+      KEEP_ROOM_ON_PAGEHIDE_KEY,
+      JSON.stringify({ roomId, seat, expiresAt: Date.now() + 15_000 })
+    );
+  } catch {
+    // If session storage is unavailable, navigation still proceeds; the room
+    // heartbeat and stale-seat cleanup remain the fallback.
+  }
+}
+
+function shouldPreserveBattleRoomOnPageHide(roomId: string, seat: BattlePlayerSeat) {
+  try {
+    const raw = sessionStorage.getItem(KEEP_ROOM_ON_PAGEHIDE_KEY);
+    if (!raw) return false;
+    sessionStorage.removeItem(KEEP_ROOM_ON_PAGEHIDE_KEY);
+
+    const intent = JSON.parse(raw) as {
+      roomId?: string;
+      seat?: BattlePlayerSeat;
+      expiresAt?: number;
+    };
+    return intent.roomId === roomId && intent.seat === seat &&
+      typeof intent.expiresAt === "number" && intent.expiresAt >= Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export async function leaveBattleRoom(
   roomId: string,
   requestedSeat: BattlePlayerSeat
@@ -187,6 +219,8 @@ export async function leaveBattleRoomOnPageExit(
   roomId: string,
   seat: BattlePlayerSeat
 ) {
+  if (shouldPreserveBattleRoomOnPageHide(roomId, seat)) return;
+
   const { data, error } = await supabase.auth.getSession();
   const session = data.session;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
