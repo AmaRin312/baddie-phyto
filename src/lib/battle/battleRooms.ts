@@ -72,6 +72,12 @@ export async function leaveBattleRoom(
   }
 
   const room = roomResult.data;
+  // Leaving an already-empty room is successful: there is no seat left to
+  // release, and the caller can safely return to the room list.
+  if (room.host_user_id == null && room.guest_user_id == null) {
+    return { error: null };
+  }
+
   const actualSeat =
     (requestedSeat === "player1" && room.host_user_id === userId) ||
     (requestedSeat === "player2" && room.guest_user_id === userId)
