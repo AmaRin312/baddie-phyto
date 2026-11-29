@@ -148,6 +148,7 @@ const MULTI_SELECT_ZONE_IDS: ReadonlySet<BattleZoneId> = new Set([
   "resolution"
 ]);
 const FRAG_NEW_SUCCESS_MESSAGE = "選択したカードをフラッグに重ねました。";
+const ROOM_DECKS_PER_PAGE = 30;
 
 function isHyakuganBuddyCard(card: CardRecord | null | undefined) {
   return card?.name.normalize("NFKC").replace(/[\s・･]/gu, "").includes("ヒャクガンヤミゲドウ") ?? false;
@@ -380,7 +381,12 @@ export function BattleController() {
   const [showRoomDeckSelection, setShowRoomDeckSelection] = useState(false);
   const [roomDeckOptions, setRoomDeckOptions] = useState<DeckRecord[]>([]);
   const [roomDeckSelectionId, setRoomDeckSelectionId] = useState("");
+  const [roomDeckCollectionFilter, setRoomDeckCollectionFilter] = useState<"all" | "private" | "public" | "default">("all");
+  const [roomDeckEraFilter, setRoomDeckEraFilter] = useState<DeckEraKey | "">("");
+  const [roomDeckFlagFilter, setRoomDeckFlagFilter] = useState("");
   const [roomDeckCreatorFilter, setRoomDeckCreatorFilter] = useState("");
+  const [roomDeckSearchText, setRoomDeckSearchText] = useState("");
+  const [roomDeckPage, setRoomDeckPage] = useState(0);
   const [roomDeckSelectionName, setRoomDeckSelectionName] = useState("");
   const [roomDeckSelectionBusy, setRoomDeckSelectionBusy] = useState(false);
   const [roomDeckSelectionError, setRoomDeckSelectionError] = useState("");
@@ -573,9 +579,11 @@ export function BattleController() {
         }
         currentUserIdRef.current = profile.id;
 
-        const [roomResult, decksResult] = await Promise.all([
+        const [roomResult, decksResult, flagsResult, hyakuganResult] = await Promise.all([
           loadBattleRoom(roomId),
-          loadDecks()
+          loadDecks(),
+          loadFlagsLite(),
+          loadHyakuganCompositeCardIds()
         ]);
         if (roomResult.error || !roomResult.data) {
           setMessage(roomResult.error ?? "ルームを読み込めませんでした。");
@@ -604,6 +612,10 @@ export function BattleController() {
             deck.flag_id &&
             deck.buddy_card_id
         );
+        const availableFlags = flagsResult.error ? [] : flagsResult.data ?? [];
+        const hyakuganIds = hyakuganResult.data;
+        setChangeableFlags(availableFlags);
+        setDeckChangeHyakuganIds(hyakuganIds);
         void loadProfileNicknamesByIds(
           availableDecks
             .filter((deck) => deck.deck_visibility === "public" || deck.deck_visibility === "default")
@@ -612,11 +624,56 @@ export function BattleController() {
         const currentRoomDeckId =
           selfSeat === "player1" ? room.host_deck_id : room.guest_deck_id;
         setRoomDeckOptions(availableDecks);
+        setRoomDeckCollectionFilter("all");
+        setRoomDeckEraFilter("");
+        setRoomDeckFlagFilter("");
+        setRoomDeckCreatorFilter("");
+        setRoomDeckSearchText("");
+        setRoomDeckPage(0);
         setRoomDeckSelectionId(
           availableDecks.some((deck) => deck.id === currentRoomDeckId)
             ? currentRoomDeckId ?? ""
             : availableDecks[0]?.id ?? ""
         );
+
+        const relatedCardIds = [...new Set([
+          ...availableDecks.flatMap((deck) => [
+            deck.buddy_card_id,
+            deck.key_card_id,
+            availableFlags.find((flag) => flag.id === deck.flag_id)?.card_id
+          ]),
+          ...(hyakuganIds ? [hyakuganIds.heavenCardId, hyakuganIds.earthCardId] : [])
+        ].filter((id): id is string => Boolean(id)))];
+        if (relatedCardIds.length > 0) {
+          const [cardsResult, imagesResult] = await Promise.all([
+            loadCardsByIds(relatedCardIds),
+            loadCardImagesByCardIds(relatedCardIds)
+          ]);
+          if (cardsResult.error || imagesResult.error) {
+            console.warn(
+              "Room deck selection previews could not be loaded.",
+              cardsResult.error ?? imagesResult.error
+            );
+          }
+          if (!cardsResult.error && cardsResult.data?.length) {
+            setCards((current) => {
+              const existingIds = new Set(current.map((card) => card.id));
+              return [
+                ...current,
+                ...cardsResult.data!.filter((card) => !existingIds.has(card.id))
+              ];
+            });
+          }
+          if (!imagesResult.error && imagesResult.data?.length) {
+            setImages((current) => {
+              const existingIds = new Set(current.map((image) => image.id));
+              return [
+                ...current,
+                ...imagesResult.data!.filter((image) => !existingIds.has(image.id))
+              ];
+            });
+          }
+        }
         setRoomDeckSelectionName(room.name);
         setRoomDeckSelectionError("");
         setShowRoomDeckSelection(true);
@@ -886,13 +943,13 @@ export function BattleController() {
   }, [deckId, isRealtimeBattle, roomId, selfSeat]);
 
   async function handleConfirmRoomDeckSelection() {
-    if (!roomId || !selfSeat || !roomDeckSelectionId) return;
+    if (!roomId || !selfSeat || !effectiveRoomDeckSelectionId) return;
     setRoomDeckSelectionBusy(true);
     setRoomDeckSelectionError("");
     const result = await updateBattleRoomDeck({
       roomId,
       seat: selfSeat,
-      deckId: roomDeckSelectionId
+      deckId: effectiveRoomDeckSelectionId
     });
     setRoomDeckSelectionBusy(false);
     if (result.error || !result.data) {
@@ -901,7 +958,7 @@ export function BattleController() {
     }
 
     window.location.href = buildBattleUrl({
-      deckId: roomDeckSelectionId,
+      deckId: effectiveRoomDeckSelectionId,
       roomId,
       seat: selfSeat,
       mode: "match"
@@ -946,10 +1003,18 @@ export function BattleController() {
   useEffect(() => {
     if (!isRealtimeBattle || !roomId || !selfSeat) return;
 
-    const sendHeartbeat = () => {
-      void touchBattleRoom(roomId, selfSeat).then(({ error }) => {
+    let heartbeatPending = false;
+    const sendHeartbeat = async () => {
+      if (heartbeatPending) return;
+      heartbeatPending = true;
+      try {
+        const { error } = await touchBattleRoom(roomId, selfSeat);
         if (error) console.warn("Battle room heartbeat failed.", error);
-      });
+      } catch (error) {
+        console.warn("Battle room heartbeat failed.", error);
+      } finally {
+        heartbeatPending = false;
+      }
     };
 
     sendHeartbeat();
@@ -1870,13 +1935,58 @@ export function BattleController() {
   }, [changeableDecks, deckCreatorNicknames, roomDeckOptions]);
 
   const filteredRoomDeckOptions = useMemo(
-    () => roomDeckOptions.filter((deck) =>
-      !roomDeckCreatorFilter ||
-      ((deck.deck_visibility === "public" || deck.deck_visibility === "default") &&
-        deck.owner_id === roomDeckCreatorFilter)
-    ),
-    [roomDeckCreatorFilter, roomDeckOptions]
+    () => {
+      const searchText = roomDeckSearchText.trim().toLocaleLowerCase();
+      return roomDeckOptions.filter((deck) =>
+        (roomDeckCollectionFilter === "all" || deck.deck_visibility === roomDeckCollectionFilter) &&
+        (!roomDeckEraFilter || deck.era_key === roomDeckEraFilter) &&
+        (!roomDeckFlagFilter || deck.flag_id === roomDeckFlagFilter) &&
+        (!roomDeckCreatorFilter ||
+          ((deck.deck_visibility === "public" || deck.deck_visibility === "default") &&
+            deck.owner_id === roomDeckCreatorFilter)) &&
+        (!searchText || deck.name.toLocaleLowerCase().includes(searchText))
+      );
+    },
+    [
+      roomDeckCollectionFilter,
+      roomDeckCreatorFilter,
+      roomDeckEraFilter,
+      roomDeckFlagFilter,
+      roomDeckOptions,
+      roomDeckSearchText
+    ]
   );
+
+  const roomDeckPageCount = Math.max(
+    1,
+    Math.ceil(filteredRoomDeckOptions.length / ROOM_DECKS_PER_PAGE)
+  );
+  const currentRoomDeckPage = Math.min(roomDeckPage, roomDeckPageCount - 1);
+  const visibleRoomDeckOptions = useMemo(
+    () => filteredRoomDeckOptions.slice(
+      currentRoomDeckPage * ROOM_DECKS_PER_PAGE,
+      (currentRoomDeckPage + 1) * ROOM_DECKS_PER_PAGE
+    ),
+    [currentRoomDeckPage, filteredRoomDeckOptions]
+  );
+  const effectiveRoomDeckSelectionId = filteredRoomDeckOptions.some(
+    (deck) => deck.id === roomDeckSelectionId
+  )
+    ? roomDeckSelectionId
+    : filteredRoomDeckOptions[0]?.id ?? "";
+  const selectedRoomDeck = filteredRoomDeckOptions.find(
+    (deck) => deck.id === effectiveRoomDeckSelectionId
+  ) ?? null;
+
+  useEffect(() => {
+    setRoomDeckPage(0);
+  }, [
+    roomDeckCollectionFilter,
+    roomDeckCreatorFilter,
+    roomDeckEraFilter,
+    roomDeckFlagFilter,
+    roomDeckSearchText
+  ]);
 
   const resolvedDeckChangeTargetId = useMemo(() => {
     if (filteredChangeableDecks.length === 0) return "";
@@ -1962,6 +2072,24 @@ export function BattleController() {
         role="radio"
         aria-checked={selected}
         onClick={() => setDeckChangeTargetId(deck.id)}
+      >
+        {renderDeckChangeImages(deck)}
+        <strong>{deck.name}</strong>
+        <small>{getDeckEraLabel(deck.era_key)}</small>
+      </button>
+    );
+  }
+
+  function renderRoomDeckOption(deck: DeckRecord) {
+    const selected = deck.id === effectiveRoomDeckSelectionId;
+    return (
+      <button
+        key={deck.id}
+        type="button"
+        className={`bf-room-deck-card${selected ? " is-selected" : ""}`}
+        role="radio"
+        aria-checked={selected}
+        onClick={() => setRoomDeckSelectionId(deck.id)}
       >
         {renderDeckChangeImages(deck)}
         <strong>{deck.name}</strong>
@@ -3705,72 +3833,168 @@ export function BattleController() {
 
   if (showRoomDeckSelection) {
     return (
-      <main className="bf-battle-loading">
+      <main className="bf-battle-loading bf-room-deck-selection-page">
         <section className="bf-room-deck-selection">
-          <p className="dm-kicker">{roomDeckSelectionName}</p>
-          <h1>使用するデッキを選択</h1>
-          <p>ルームへの入室が完了しました。対戦で使うデッキを選んでください。</p>
+          <header className="bf-room-deck-selection-header">
+            <div>
+              <p className="dm-kicker">{roomDeckSelectionName}</p>
+              <h1>使用するデッキを選択</h1>
+              <p>対戦で使うデッキを選んでください。</p>
+            </div>
+            <span className="bf-deck-change-summary">候補 {filteredRoomDeckOptions.length}件</span>
+          </header>
+
           {roomDeckOptions.length > 0 ? (
             <>
-              <label className="dm-form-label" htmlFor="battle-room-deck-creator">
-                製作者
-                <select
-                  id="battle-room-deck-creator"
-                  className="dm-input"
-                  value={roomDeckCreatorFilter}
-                  onChange={(event) => {
-                    const creatorId = event.target.value;
-                    setRoomDeckCreatorFilter(creatorId);
-                    const nextOptions = roomDeckOptions.filter((deck) =>
-                      !creatorId ||
-                      ((deck.deck_visibility === "public" || deck.deck_visibility === "default") &&
-                        deck.owner_id === creatorId)
-                    );
-                    if (!nextOptions.some((deck) => deck.id === roomDeckSelectionId)) {
-                      setRoomDeckSelectionId(nextOptions[0]?.id ?? "");
-                    }
-                  }}
-                  disabled={roomDeckSelectionBusy}
-                >
-                  <option value="">すべて</option>
-                  {deckCreatorOptions.map((creator) => (
-                    <option key={creator.id} value={creator.id}>{creator.label}</option>
-                  ))}
-                </select>
-              </label>
-              <select
-                className="dm-input"
-                value={roomDeckSelectionId}
-                onChange={(event) => setRoomDeckSelectionId(event.target.value)}
-                disabled={roomDeckSelectionBusy || filteredRoomDeckOptions.length === 0}
-              >
-                {filteredRoomDeckOptions.map((deck) => (
-                  <option key={deck.id} value={deck.id}>{deck.name}</option>
-                ))}
-              </select>
+              <div className="dm-solo-deck-selection bf-room-deck-selection-top">
+                <div className="dm-solo-deck-conditions">
+                  <div className="dm-deck-search-filters bf-room-deck-filters">
+                    <label className="dm-form-label dm-deck-search-filter-row">
+                      <span>デッキ区分</span>
+                      <select
+                        className="dm-input"
+                        value={roomDeckCollectionFilter}
+                        onChange={(event) => setRoomDeckCollectionFilter(event.target.value as typeof roomDeckCollectionFilter)}
+                        disabled={roomDeckSelectionBusy}
+                      >
+                        <option value="all">すべて</option>
+                        <option value="private">自分のデッキ</option>
+                        <option value="public">共有デッキ</option>
+                        <option value="default">サンプルデッキ</option>
+                      </select>
+                    </label>
+                    <label className="dm-form-label dm-deck-search-filter-row">
+                      <span>デッキ名</span>
+                      <input
+                        className="dm-input"
+                        type="search"
+                        value={roomDeckSearchText}
+                        placeholder="デッキ名を入力"
+                        onChange={(event) => setRoomDeckSearchText(event.target.value)}
+                        disabled={roomDeckSelectionBusy}
+                      />
+                    </label>
+                    <label className="dm-form-label dm-deck-search-filter-row">
+                      <span>年代</span>
+                      <select
+                        className="dm-input"
+                        value={roomDeckEraFilter}
+                        onChange={(event) => setRoomDeckEraFilter(event.target.value as DeckEraKey | "")}
+                        disabled={roomDeckSelectionBusy}
+                      >
+                        <option value="">すべて</option>
+                        {DECK_ERA_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="dm-form-label dm-deck-search-filter-row">
+                      <span>フラッグ</span>
+                      <select
+                        className="dm-input"
+                        value={roomDeckFlagFilter}
+                        onChange={(event) => setRoomDeckFlagFilter(event.target.value)}
+                        disabled={roomDeckSelectionBusy}
+                      >
+                        <option value="">すべて</option>
+                        {changeableFlags.map((flag) => (
+                          <option key={flag.id} value={flag.id}>{flag.name ?? "名称未設定"}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="dm-form-label dm-deck-search-filter-row">
+                      <span>製作者</span>
+                      <select
+                        className="dm-input"
+                        value={roomDeckCreatorFilter}
+                        onChange={(event) => setRoomDeckCreatorFilter(event.target.value)}
+                        disabled={roomDeckSelectionBusy}
+                      >
+                        <option value="">すべて</option>
+                        {deckCreatorOptions.map((creator) => (
+                          <option key={creator.id} value={creator.id}>{creator.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="dm-solo-deck-selected bf-room-deck-selected" aria-live="polite">
+                  {selectedRoomDeck ? (
+                    <>
+                      <div className="bf-deck-change-selected">
+                        {renderDeckChangeImages(selectedRoomDeck)}
+                        <div>
+                          <small>選択中のデッキ</small>
+                          <strong>{selectedRoomDeck.name}</strong>
+                          {selectedRoomDeck.luminize && <span>{selectedRoomDeck.luminize}</span>}
+                          <small>{getDeckEraLabel(selectedRoomDeck.era_key)}</small>
+                        </div>
+                      </div>
+                      <div className="bf-room-deck-selection-actions">
+                        <button
+                          type="button"
+                          className="dm-button primary"
+                          disabled={roomDeckSelectionBusy || !effectiveRoomDeckSelectionId}
+                          onClick={() => void handleConfirmRoomDeckSelection()}
+                        >
+                          {roomDeckSelectionBusy ? "設定中…" : "このデッキで対戦へ"}
+                        </button>
+                        <button
+                          type="button"
+                          className="dm-button secondary"
+                          disabled={roomDeckSelectionBusy}
+                          onClick={() => void handleCancelRoomDeckSelection()}
+                        >
+                          ルームを退出
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="dm-muted-text">条件に合うデッキがありません。</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="bf-room-deck-results">
+                <div className="bf-deck-change-summary">
+                  <span>一覧から使用デッキを選択</span>
+                  <span>表示中 {visibleRoomDeckOptions.length} / {filteredRoomDeckOptions.length}件</span>
+                </div>
+                <div className="bf-room-deck-grid" role="radiogroup" aria-label="使用するデッキ">
+                  {visibleRoomDeckOptions.map(renderRoomDeckOption)}
+                  {filteredRoomDeckOptions.length === 0 && (
+                    <p className="dm-muted-text">条件に合うデッキがありません。</p>
+                  )}
+                </div>
+                {filteredRoomDeckOptions.length > ROOM_DECKS_PER_PAGE && (
+                  <nav className="dm-battle-deck-pagination" aria-label="デッキ一覧ページ">
+                    <button
+                      type="button"
+                      className="dm-button secondary"
+                      disabled={currentRoomDeckPage === 0 || roomDeckSelectionBusy}
+                      onClick={() => setRoomDeckPage((page) => Math.max(0, page - 1))}
+                    >
+                      前へ
+                    </button>
+                    <span>{currentRoomDeckPage + 1} / {roomDeckPageCount} ページ（{filteredRoomDeckOptions.length}件）</span>
+                    <button
+                      type="button"
+                      className="dm-button secondary"
+                      disabled={currentRoomDeckPage >= roomDeckPageCount - 1 || roomDeckSelectionBusy}
+                      onClick={() => setRoomDeckPage((page) => Math.min(roomDeckPageCount - 1, page + 1))}
+                    >
+                      次へ
+                    </button>
+                  </nav>
+                )}
+              </div>
             </>
           ) : (
             <p role="alert">対戦に使えるデッキがありません。フラッグとバディを設定したデッキを作成してください。</p>
           )}
-          {roomDeckSelectionError && <p role="alert">{roomDeckSelectionError}</p>}
-          <div className="bf-room-deck-selection-actions">
-            <button
-              type="button"
-              className="dm-button primary"
-              disabled={roomDeckSelectionBusy || !roomDeckSelectionId}
-              onClick={() => void handleConfirmRoomDeckSelection()}
-            >
-              {roomDeckSelectionBusy ? "設定中…" : "このデッキで対戦へ"}
-            </button>
-            <button
-              type="button"
-              className="dm-button secondary"
-              disabled={roomDeckSelectionBusy}
-              onClick={() => void handleCancelRoomDeckSelection()}
-            >
-              ルームを退出
-            </button>
-          </div>
+
+          {roomDeckSelectionError && <p className="bf-room-deck-selection-error" role="alert">{roomDeckSelectionError}</p>}
         </section>
       </main>
     );

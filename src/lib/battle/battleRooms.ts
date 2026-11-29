@@ -49,11 +49,43 @@ export async function cleanupExpiredBattleRooms() {
 
 export async function leaveBattleRoom(
   roomId: string,
-  seat: BattlePlayerSeat
+  requestedSeat: BattlePlayerSeat
 ) {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (userError || !userId) {
+    return {
+      error:
+        userError?.message ??
+        "ログイン状態を確認できませんでした。再読み込みしてください。"
+    };
+  }
+
+  const roomResult = await loadBattleRoom(roomId);
+  if (roomResult.error || !roomResult.data) {
+    return { error: roomResult.error ?? "対戦ルームが見つかりません。" };
+  }
+
+  const room = roomResult.data;
+  const actualSeat =
+    (requestedSeat === "player1" && room.host_user_id === userId) ||
+    (requestedSeat === "player2" && room.guest_user_id === userId)
+      ? requestedSeat
+      : room.host_user_id === userId
+        ? "player1"
+        : room.guest_user_id === userId
+          ? "player2"
+          : null;
+
+  if (!actualSeat) {
+    return {
+      error: "このルームに現在のアカウントの参加記録がありません。対戦開始画面から再入室してください。"
+    };
+  }
+
   const { data, error } = await supabase.rpc("leave_battle_room", {
     p_room_id: roomId,
-    p_seat_key: seat
+    p_seat_key: actualSeat
   });
 
   if (error) {
@@ -61,7 +93,7 @@ export async function leaveBattleRoom(
     return { error: error.message };
   }
   if (data !== true) {
-    return { error: "このルームの参加席を確認できませんでした。再読み込みしてからお試しください。" };
+    return { error: "退室処理中にルームの参加状態が変わりました。再読み込みしてからお試しください。" };
   }
 
   return { error: null };
