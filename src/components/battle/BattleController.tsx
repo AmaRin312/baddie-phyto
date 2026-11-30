@@ -100,6 +100,7 @@ import {
   loadHyakuganCompositeCardIds
 } from "@/lib/cards/cardAbilityActions";
 import { loadDeck, loadDeckCards, loadDecks } from "@/lib/decks/deckActions";
+import { DECK_ERA_FILTER_STORAGE_KEY } from "@/lib/decks/deckCardSearch";
 import { loadFlag, loadFlagsLite } from "@/lib/flags/flagActions";
 import { loadCardImagesByCardIds } from "@/lib/storage/cardImageStorage";
 import {
@@ -153,6 +154,27 @@ const MULTI_SELECT_ZONE_IDS: ReadonlySet<BattleZoneId> = new Set([
 ]);
 const FRAG_NEW_SUCCESS_MESSAGE = "選択したカードをフラッグに重ねました。";
 const ROOM_DECKS_PER_PAGE = 30;
+
+function getLastSelectedDeckEra(decks?: readonly DeckRecord[]): DeckEraKey | "" {
+  if (typeof window === "undefined") return "";
+  try {
+    const savedEra = window.localStorage.getItem(DECK_ERA_FILTER_STORAGE_KEY);
+    if (!DECK_ERA_OPTIONS.some((option) => option.value === savedEra)) return "";
+    if (decks && !decks.some((deck) => deck.era_key === savedEra)) return "";
+    return savedEra as DeckEraKey;
+  } catch {
+    return "";
+  }
+}
+
+function rememberDeckEra(era: DeckEraKey | "") {
+  if (!era || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DECK_ERA_FILTER_STORAGE_KEY, era);
+  } catch {
+    // Keep the current filter usable when browser storage is unavailable.
+  }
+}
 
 function isHyakuganBuddyCard(card: CardRecord | null | undefined) {
   return card?.name.normalize("NFKC").replace(/[\s・･]/gu, "").includes("ヒャクガンヤミゲドウ") ?? false;
@@ -385,7 +407,7 @@ export function BattleController() {
   const [showRoomDeckSelection, setShowRoomDeckSelection] = useState(false);
   const [roomDeckOptions, setRoomDeckOptions] = useState<DeckRecord[]>([]);
   const [roomDeckSelectionId, setRoomDeckSelectionId] = useState("");
-  const [roomDeckCollectionFilter, setRoomDeckCollectionFilter] = useState<"all" | "private" | "public" | "default">("all");
+  const [roomDeckCollectionFilter, setRoomDeckCollectionFilter] = useState<"all" | "private" | "public" | "default">("private");
   const [roomDeckEraFilter, setRoomDeckEraFilter] = useState<DeckEraKey | "">("");
   const [roomDeckFlagFilter, setRoomDeckFlagFilter] = useState("");
   const [roomDeckCreatorFilter, setRoomDeckCreatorFilter] = useState("");
@@ -477,7 +499,7 @@ export function BattleController() {
   const [deckChangeTargetId, setDeckChangeTargetId] = useState("");
   const [deckChangeSearchText, setDeckChangeSearchText] = useState("");
   const [deckChangeEraKey, setDeckChangeEraKey] = useState<DeckEraKey | "">("");
-  const [deckChangeCollectionFilter, setDeckChangeCollectionFilter] = useState<"all" | "private" | "public" | "default">("all");
+  const [deckChangeCollectionFilter, setDeckChangeCollectionFilter] = useState<"all" | "private" | "public" | "default">("private");
   const [deckChangeFlagId, setDeckChangeFlagId] = useState("");
   const [deckChangeCreatorFilter, setDeckChangeCreatorFilter] = useState("");
   const [deckCreatorNicknames, setDeckCreatorNicknames] = useState<Map<string, string>>(new Map());
@@ -681,8 +703,8 @@ export function BattleController() {
         const currentRoomDeckId =
           selfSeat === "player1" ? room.host_deck_id : room.guest_deck_id;
         setRoomDeckOptions(availableDecks);
-        setRoomDeckCollectionFilter("all");
-        setRoomDeckEraFilter("");
+        setRoomDeckCollectionFilter("private");
+        setRoomDeckEraFilter(getLastSelectedDeckEra(availableDecks));
         setRoomDeckFlagFilter("");
         setRoomDeckCreatorFilter("");
         setRoomDeckSearchText("");
@@ -1164,7 +1186,9 @@ export function BattleController() {
     const opponentIdentity = opponentIsPresent
       ? `${opponentUserId}:${opponentDeckId ?? ""}`
       : null;
-    if (opponentRoomIdentityRef.current !== opponentIdentity) {
+    const opponentIdentityChanged =
+      opponentRoomIdentityRef.current !== opponentIdentity;
+    if (opponentIdentityChanged) {
       replacePlayerVersion(opponentSeat, 0);
       playerUpdatedAtRef.current[opponentSeat] = null;
       opponentRoomIdentityRef.current = opponentIdentity;
@@ -1190,13 +1214,17 @@ export function BattleController() {
 
     const syncedOpponent = playerStatesResult.data[opponentSeat];
     if (!syncedOpponent) {
-      setBattleState((current) =>
-        current
-          ? mergePlayerStates(current, {
-              opponent: createEmptyBattleState().players.opponent
-            })
-          : current
-      );
+      // A transiently missing row must not blank a still-seated opponent's
+      // last known board. Clear it only when the room identity has changed.
+      if (opponentIdentityChanged) {
+        setBattleState((current) =>
+          current
+            ? mergePlayerStates(current, {
+                opponent: createEmptyBattleState().players.opponent
+              })
+            : current
+        );
+      }
       return;
     }
 
@@ -2313,8 +2341,8 @@ export function BattleController() {
     setShowDeckChangePopup(true);
     setDeckChangeLoading(true);
     setDeckChangeSearchText("");
-    setDeckChangeEraKey("");
-    setDeckChangeCollectionFilter("all");
+    setDeckChangeEraKey(getLastSelectedDeckEra());
+    setDeckChangeCollectionFilter("private");
     setDeckChangeFlagId("");
     setDeckChangeCreatorFilter("");
     try {
@@ -2340,6 +2368,7 @@ export function BattleController() {
             deck.deck_visibility === "default") &&
           canStartBattleDeck(deck)
       );
+      setDeckChangeEraKey(getLastSelectedDeckEra(visibleDecks));
 
       void loadProfileNicknamesByIds(
         visibleDecks
@@ -3369,7 +3398,8 @@ export function BattleController() {
       dragSelection.instanceIds.length > 1 &&
       !dragSelection.sourceCard.meta.compositeId &&
       dragSelection.sourceCard.zoneId !== "deck" &&
-      isAreaStackZone(toZone)
+      isAreaStackZone(toZone) &&
+      !(dragSelection.sourceCard.zoneId === "hand" && input.targetInstanceId)
     ) {
       setDragSelection(null);
       return;
@@ -3379,7 +3409,10 @@ export function BattleController() {
       battleState &&
       (dragSelection.instanceIds.length === 1 ||
         dragSelection.sourceCard.zoneId === "deck" ||
-        typeof dragSelection.sourceCard.meta.compositeId === "string") &&
+        typeof dragSelection.sourceCard.meta.compositeId === "string" ||
+        (dragSelection.sourceCard.zoneId === "hand" &&
+          dragSelection.instanceIds.length > 1 &&
+          input.targetInstanceId != null)) &&
       isAreaStackZone(toZone) &&
       input.clientX != null &&
       input.clientY != null
@@ -4102,7 +4135,11 @@ export function BattleController() {
                       <select
                         className="dm-input"
                         value={roomDeckEraFilter}
-                        onChange={(event) => setRoomDeckEraFilter(event.target.value as DeckEraKey | "")}
+                        onChange={(event) => {
+                          const era = event.target.value as DeckEraKey | "";
+                          setRoomDeckEraFilter(era);
+                          rememberDeckEra(era);
+                        }}
                         disabled={roomDeckSelectionBusy}
                       >
                         <option value="">すべて</option>
@@ -4724,7 +4761,11 @@ export function BattleController() {
                       id="battle-deck-change-era"
                       className="dm-input"
                       value={deckChangeEraKey}
-                      onChange={(event) => setDeckChangeEraKey(event.target.value as DeckEraKey | "")}
+                      onChange={(event) => {
+                        const era = event.target.value as DeckEraKey | "";
+                        setDeckChangeEraKey(era);
+                        rememberDeckEra(era);
+                      }}
                       disabled={deckChangeLoading}
                     >
                       <option value="">すべて</option>
@@ -4873,6 +4914,10 @@ export function BattleController() {
         <BattleActionPopup
           x={pendingActionPopup.x}
           y={pendingActionPopup.y}
+          soulOnly={
+            pendingActionPopup.source.kind === "card" &&
+            pendingActionPopup.instanceIds.length > 1
+          }
           onSelect={handleBattleActionPopupSelect}
           onCancel={handleBattleActionPopupCancel}
         />

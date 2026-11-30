@@ -18,6 +18,7 @@ type BattleActionPopupOption = {
 type BattleActionPopupProps = {
   x: number;
   y: number;
+  soulOnly?: boolean;
   onSelect: (action: BattleActionPopupAction) => void;
   onCancel: () => void;
 };
@@ -48,21 +49,27 @@ const OPTIONS: BattleActionPopupOption[] = [
     className: "is-right"
   }
 ];
+const SOUL_OPTIONS = OPTIONS.filter(
+  (option) => option.action === "soulFaceUp" || option.action === "soulFaceDown"
+);
 
 export function BattleActionPopup({
   x,
   y,
+  soulOnly = false,
   onSelect,
   onCancel
 }: BattleActionPopupProps) {
-  const [selectedAction, setSelectedAction] =
-    useState<BattleActionPopupAction>("stack");
+  const [selectedAction, setSelectedAction] = useState<BattleActionPopupAction>(
+    soulOnly ? "soulFaceUp" : "stack"
+  );
+  const options = soulOnly ? SOUL_OPTIONS : OPTIONS;
   const optionByKey = useMemo(
     () =>
       new Map(
-        OPTIONS.map((option) => [option.keyLabel.toLowerCase(), option.action])
+        options.map((option) => [option.keyLabel.toLowerCase(), option.action])
       ),
-    []
+    [options]
   );
 
   useEffect(() => {
@@ -106,7 +113,7 @@ export function BattleActionPopup({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="bf-action-popup-core">●</div>
-        {OPTIONS.map((option) => (
+        {options.map((option) => (
           <button
             type="button"
             className={`bf-action-popup-option ${option.className}${selectedAction === option.action ? " is-selected" : ""}`}

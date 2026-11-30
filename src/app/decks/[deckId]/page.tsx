@@ -136,7 +136,8 @@ function canRunDeckCardSearch(filters: DeckCardSearchFilters) {
   return (
     filters.worlds.length > 0 ||
     filters.attributes.length > 0 ||
-    filters.specialFlags.length > 0
+    filters.specialFlags.length > 0 ||
+    filters.eras.length > 0
   );
 }
 

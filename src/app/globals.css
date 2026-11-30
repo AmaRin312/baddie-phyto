@@ -3107,13 +3107,14 @@ select {
 
 .bf-area-stack-card.has-soul-preview {
   isolation: isolate;
+  overflow: visible !important;
 }
 
 .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card {
   position: absolute;
   z-index: 0;
-  top: calc(var(--bf-battle-card-h) * 0.1 * var(--bf-soul-layer));
-  left: calc(var(--bf-battle-card-w) * 0.1 * var(--bf-soul-layer));
+  top: calc(var(--bf-battle-card-h) * 0.25 * var(--bf-soul-layer));
+  left: calc(var(--bf-battle-card-w) * 0.25 * var(--bf-soul-layer));
   width: var(--bf-battle-card-w);
   height: var(--bf-battle-card-h);
   pointer-events: none;
@@ -7432,6 +7433,7 @@ body:has(.bf-battle-app) {
 }
 
 .bf-hand-card-button {
+  flex: 0 0 42px;
   width: 42px;
   height: 60px;
   margin-right: -17px;
@@ -8527,8 +8529,8 @@ body:has(.bf-battle-app) {
 }
 
 .bf-player-board > .bf-zone-set .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card {
-  top: calc(10% * var(--bf-soul-layer));
-  left: calc(10% * var(--bf-soul-layer));
+  top: calc(25% * var(--bf-soul-layer));
+  left: calc(25% * var(--bf-soul-layer));
   width: 100%;
   height: 100%;
 }
@@ -8588,7 +8590,8 @@ body:has(.bf-battle-app) {
 
 /* Soul previews extend past the card; don't clip them at the zone viewport. */
 .bf-player-board > .bf-zone > .bf-set-area-scroll:has(.bf-area-stack-card.has-soul-preview),
-.bf-player-board > .bf-zone > .bf-set-area-scroll:has(.bf-area-stack-card.has-soul-preview) > .bf-area-stack-zone {
+.bf-player-board > .bf-zone > .bf-set-area-scroll:has(.bf-area-stack-card.has-soul-preview) > .bf-area-stack-zone,
+.bf-player-board > .bf-zone:has(.bf-area-stack-card.has-soul-preview) {
   overflow: visible !important;
 }
 

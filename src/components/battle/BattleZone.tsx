@@ -231,7 +231,10 @@ function BattleZoneComponent({
               card: draggedCard,
               toZone: zoneId,
               targetPlayerId: playerId
-            })
+            }) ||
+            (draggedCard.zoneId === "hand" &&
+              isAreaStackZone(zoneId) &&
+              playerId === "self")
           : canDropSingleCard({
               card: draggedCard,
               toZone: zoneId,
@@ -247,7 +250,8 @@ function BattleZoneComponent({
     ["center", "left", "right", "item", "set", "drop", "resolution"].includes(zoneId);
   const draggedItemCount =
     draggedSoulCard != null ? draggedSoulInstanceCount : draggedInstanceCount;
-  const canDropMultipleDeckCardsOnAreaCard = draggedCard?.zoneId === "deck";
+  const canDropMultipleCardsOnAreaCard =
+    draggedCard?.zoneId === "deck" || draggedCard?.zoneId === "hand";
   const hasAreaStackCards = isAreaStackZone(zoneId) && areaStacks.length > 0;
   const preserveBattleOrientation = shouldPreserveBattleOrientation(zoneId);
   const isLaevateinnItemZone =
@@ -639,7 +643,7 @@ function BattleZoneComponent({
                     setDropTargetStackId(null);
                     return;
                   }
-                  if (canDrop && (draggedItemCount <= 1 || canDropMultipleDeckCardsOnAreaCard)) {
+                  if (canDrop && (draggedItemCount <= 1 || canDropMultipleCardsOnAreaCard)) {
                     setDropTargetStackId(areaStack.stackId);
                   }
                   handleAreaStackDragEnter(areaStack.stackId);
@@ -651,7 +655,7 @@ function BattleZoneComponent({
                   handleAreaStackDragLeave(areaStack.stackId);
                 }}
                 onDragOver={(event) => {
-                  if (!canDrop || (draggedItemCount > 1 && !canDropMultipleDeckCardsOnAreaCard)) return;
+                  if (!canDrop || (draggedItemCount > 1 && !canDropMultipleCardsOnAreaCard)) return;
                   if (isDisabledSetDropHalf(event)) {
                     event.stopPropagation();
                     setIsDragOverZone(false);
@@ -665,7 +669,7 @@ function BattleZoneComponent({
                   setDropTargetStackId(areaStack.stackId);
                 }}
                 onDrop={(event) => {
-                  if (!canDrop || (draggedItemCount > 1 && !canDropMultipleDeckCardsOnAreaCard)) return;
+                  if (!canDrop || (draggedItemCount > 1 && !canDropMultipleCardsOnAreaCard)) return;
                   handleCardDrop(event, {
                     targetInstanceId: areaTopCard.instanceId,
                     placeAsNewStack: heldStackId === areaStack.stackId

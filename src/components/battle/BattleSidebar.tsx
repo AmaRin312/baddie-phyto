@@ -155,7 +155,7 @@ const HandCards = memo(function HandCards({
     >
       {cards.map((battleCard) => {
         const card = cardMap.get(battleCard.cardId);
-        if (!card) return null;
+        if (!card && self) return null;
         const isDragging = draggedCard?.instanceId === battleCard.instanceId;
         return (
           <button
@@ -212,8 +212,8 @@ const HandCards = memo(function HandCards({
             }
           >
             <BoardCard
-              card={card}
-              images={imagesByCard.get(card.id) ?? []}
+              card={card ?? null}
+              images={card ? imagesByCard.get(card.id) ?? [] : []}
               selectedImageId={battleCard.selectedImageId}
               isPublic={self || battleCard.visibility === "public"}
               variant="board"
