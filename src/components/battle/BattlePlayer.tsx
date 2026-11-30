@@ -107,6 +107,16 @@ function BattlePlayerComponent({
         playmatImageUrl ? " has-playmat" : ""
       }`}
       style={boardHalfStyle}
+      onDragStartCapture={(event) => {
+        if (!isOpponent) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onDropCapture={(event) => {
+        if (!isOpponent) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <div className="bf-life-badge" aria-label={`${player.name}のライフ`}>
         <span>LIFE {player.life.value}</span>

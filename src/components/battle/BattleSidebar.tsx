@@ -389,6 +389,7 @@ function BattleSidebarComponent({
           )}
         </div>
         <SoulCardList
+          readOnly={activeCardPlayerId === "opponent"}
           parentCard={activeCard}
           position={soulListPosition}
           cardMap={cardMap}

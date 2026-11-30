@@ -3113,11 +3113,12 @@ select {
 .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card {
   position: absolute;
   z-index: 0;
-  top: calc(var(--bf-battle-card-h) * 0.25 * var(--bf-soul-layer));
-  left: calc(var(--bf-battle-card-w) * 0.25 * var(--bf-soul-layer));
+  top: calc(var(--bf-battle-card-h) * 0.1 * var(--bf-soul-layer));
+  left: calc(var(--bf-battle-card-w) * 0.1 * var(--bf-soul-layer));
   width: var(--bf-battle-card-w);
   height: var(--bf-battle-card-h);
   pointer-events: none;
+  overflow: visible;
 }
 
 .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card::after {
@@ -3143,6 +3144,8 @@ select {
 .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card > .bp-board-card {
   width: 100%;
   height: 100%;
+  overflow: visible;
+  background: transparent;
 }
 
 .bf-area-stack-card.has-soul-preview > .bp-board-card,
@@ -4257,6 +4260,20 @@ select {
   color: #1e3a8a;
   font-size: 12px;
   font-weight: 950;
+}
+
+.bf-deck-browser-move-order {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  min-width: 22px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: #1e3a8a;
+  color: white;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
 }
 
 .bf-deck-browser-selected {
@@ -7807,16 +7824,16 @@ body:has(.bf-battle-app) {
 
 .bf-board-half.is-opponent .bf-life-badge,
 .bf-board-half.is-opponent .bf-dice-panel {
-  left: calc(61% - 90px) !important;
+  left: 39% !important;
+  top: auto !important;
 }
 
 .bf-board-half.is-opponent .bf-life-badge {
-  bottom: auto !important;
+  bottom: calc(83.333% + 15px) !important;
 }
 
 .bf-board-half.is-opponent .bf-dice-panel {
-  top: calc(16.667% - 36px) !important;
-  bottom: auto !important;
+  bottom: calc(83.333% + 44px) !important;
 }
 
 /* Keep the first card in the resolution zone centered when later cards arrive. */
@@ -7999,12 +8016,8 @@ body:has(.bf-battle-app) {
   overflow-y: visible;
 }
 
-.bf-board-half .bf-life-badge {
+.bf-board-half.is-self .bf-life-badge {
   top: calc(83.333% + 15px) !important;
-}
-
-.bf-board-half.is-opponent .bf-life-badge {
-  top: calc(16.667% - 65px) !important;
 }
 
 .bf-zone-drop .bf-card-button {
@@ -8529,8 +8542,8 @@ body:has(.bf-battle-app) {
 }
 
 .bf-player-board > .bf-zone-set .bf-area-stack-card.has-soul-preview > .bf-attached-soul-card {
-  top: calc(25% * var(--bf-soul-layer));
-  left: calc(25% * var(--bf-soul-layer));
+  top: calc(10% * var(--bf-soul-layer));
+  left: calc(10% * var(--bf-soul-layer));
   width: 100%;
   height: 100%;
 }
@@ -8633,10 +8646,11 @@ body:has(.bf-battle-app) {
   overflow: visible !important;
 }
 
-/* Preserve landscape card artwork on the mirrored board as well. */
+/* The board parent already supplies the opponent's 180-degree rotation.
+   Rest/stand rotation belongs to the card button, not its artwork. */
 .bf-player-board.is-mirrored .bf-card-button.is-native-horizontal .bp-board-card,
 .bf-player-board.is-mirrored .bf-card-button.is-native-horizontal .bf-board-card {
-  transform: rotate(180deg);
+  transform: none;
 }
 
 .dm-deck-key-card-row {
@@ -8823,4 +8837,33 @@ body:has(.bf-battle-app) {
     grid-template-columns: 1fr;
     gap: 4px;
   }
+}
+
+/* Keep destination controls directly below each deck-browser card. */
+.bf-deck-browser-entry {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-deck-browser-entry > .bf-deck-browser-card {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bf-deck-browser-card-destination,
+.bf-deck-browser-card-destination label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.bf-deck-browser-card-destination select {
+  width: 100%;
+  min-width: 0;
+}
+.bf-deck-browser-content > .bf-deck-browser-grid {
+  align-content: start;
+}
+.bf-deck-browser-content > .bf-deck-browser-selected {
+  max-height: none;
+  overflow: visible;
 }

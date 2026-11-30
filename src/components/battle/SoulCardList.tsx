@@ -7,6 +7,7 @@ import type { BattleCard } from "@/types/battle";
 import type { CardImageRecord, CardRecord } from "@/types/baddiePhyto";
 
 type SoulCardListProps = {
+  readOnly?: boolean;
   parentCard: BattleCard | null;
   position?: { left: number; top: number } | null;
   cardMap: Map<string, CardRecord>;
@@ -29,6 +30,7 @@ type SoulCardListProps = {
 };
 
 export function SoulCardList({
+  readOnly = false,
   parentCard,
   position,
   cardMap,
@@ -63,7 +65,7 @@ export function SoulCardList({
             <button
               type="button"
               className={`bf-soul-card-button${selectedSoulInstanceIds.has(soulCard.instanceId) ? " is-selected" : ""}`}
-              draggable
+              draggable={!readOnly}
               key={soulCard.instanceId}
               onClick={(event) => {
                 event.stopPropagation();
@@ -85,6 +87,10 @@ export function SoulCardList({
               }}
               onDragStart={(event) => {
                 event.stopPropagation();
+                if (readOnly) {
+                  event.preventDefault();
+                  return;
+                }
                 setBattleCardDragImage(event.currentTarget, event.dataTransfer);
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData("text/plain", soulCard.instanceId);

@@ -16,6 +16,7 @@ type CardViewerProps = {
   faceDownImageUrl?: string | null;
   preserveOrientation?: boolean;
   progressiveImage?: boolean;
+  showFullImage?: boolean;
 };
 
 function formatValue(value: number | null) {
@@ -33,12 +34,14 @@ function CardViewerComponent({
   forcePortraitZoomPercent,
   faceDownImageUrl = null,
   preserveOrientation = false,
-  progressiveImage = false
+  progressiveImage = false,
+  showFullImage = false
 }: CardViewerProps) {
   const [loadedFullImageUrl, setLoadedFullImageUrl] = useState<string | null>(null);
   const displayCard = getDisplayCard({ card, images, selectedImageId });
   const rootClassName = [
     styles.viewer,
+    showFullImage ? styles.fullImage : "",
     variant === "compact" ? styles.compact : "",
     variant === "board" ? styles.board : "",
     variant === "viewer" && card.orientation === "horizontal" && preserveOrientation
@@ -200,6 +203,7 @@ export const CardViewer = memo(CardViewerComponent, (prevProps, nextProps) => {
     prevProps.faceDownImageUrl === nextProps.faceDownImageUrl &&
     prevProps.preserveOrientation === nextProps.preserveOrientation &&
     prevProps.progressiveImage === nextProps.progressiveImage &&
+    prevProps.showFullImage === nextProps.showFullImage &&
     areImagesEqual(prevProps.images, nextProps.images)
   );
 });

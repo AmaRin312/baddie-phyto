@@ -13,6 +13,7 @@ type BoardCardProps = {
   sleeveImageUrl?: string | null;
   forcePortraitZoomPercent?: number;
   preserveOrientation?: boolean;
+  showFullImage?: boolean;
 };
 
 export const BoardCard = memo(function BoardCard({
@@ -22,7 +23,8 @@ export const BoardCard = memo(function BoardCard({
   isPublic = true,
   sleeveImageUrl = null,
   forcePortraitZoomPercent,
-  preserveOrientation = false
+  preserveOrientation = false,
+  showFullImage = false
 }: BoardCardProps) {
   if (!card) {
     return (
@@ -50,6 +52,7 @@ export const BoardCard = memo(function BoardCard({
         faceDownImageUrl={sleeveImageUrl}
         forcePortraitZoomPercent={forcePortraitZoomPercent}
         preserveOrientation={preserveOrientation}
+        showFullImage={showFullImage}
       />
     </div>
   );

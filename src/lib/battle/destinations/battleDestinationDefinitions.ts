@@ -39,6 +39,18 @@ export const BATTLE_DESTINATION_DEFINITIONS: ReadonlyArray<BattleDestinationDefi
     allowsMultiple: true
   },
   {
+    id: "deckTop",
+    label: "山札の上",
+    kind: "special",
+    allowsMultiple: true
+  },
+  {
+    id: "deckBottom",
+    label: "山札の下",
+    kind: "special",
+    allowsMultiple: true
+  },
+  {
     id: "center",
     label: "Center",
     kind: "zone",
@@ -98,6 +110,8 @@ export const BATTLE_DESTINATION_DEFINITIONS: ReadonlyArray<BattleDestinationDefi
 
 export const DEFAULT_DECK_BROWSER_DESTINATIONS: ReadonlyArray<BattleDestination> = [
   "none",
+  "deckTop",
+  "deckBottom",
   "hand",
   "gauge",
   "drop",

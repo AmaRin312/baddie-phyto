@@ -65,6 +65,20 @@ export function createCommandsFromDeckBrowserRequests({
     });
   });
 
+  for (const deckPosition of ["top", "bottom"] as const) {
+    const destination = deckPosition === "top" ? "deckTop" : "deckBottom";
+    const instanceIds = requests
+      .filter((request) => request.destination === destination)
+      .map((request) => request.cardInstanceId);
+    if (instanceIds.length > 0) {
+      commands.push({
+        type: "MOVE_CARDS",
+        payload: { instanceIds, toZone: "deck", deckPosition, preserveInputOrder: true },
+        source
+      });
+    }
+  }
+
   if (clearDeckLook) {
     commands.push({
       type: "CLEAR_DECK_LOOK",

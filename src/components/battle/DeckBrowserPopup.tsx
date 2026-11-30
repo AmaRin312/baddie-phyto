@@ -161,6 +161,7 @@ export function DeckBrowserPopup({
     instanceId: string,
     updater: (current: DeckBrowserDraftAction) => DeckBrowserDraftAction
   ) {
+    setSelectedIds((current) => current.includes(instanceId) ? current : [...current, instanceId]);
     setActionsById((currentActions) => {
       const current = currentActions[instanceId] ?? {
         instanceId,
@@ -177,9 +178,14 @@ export function DeckBrowserPopup({
   function applyBulkDestination() {
     if (!canEditDestinations) return;
 
+    const targetCards = selectedCards.length > 0 ? selectedCards : cards;
+    if (selectedCards.length === 0) {
+      setSelectedIds(targetCards.map((card) => card.instanceId));
+    }
+
     setActionsById((currentActions) => {
       const nextActions = { ...currentActions };
-      selectedCards.forEach((battleCard) => {
+      targetCards.forEach((battleCard) => {
         nextActions[battleCard.instanceId] = {
           ...(nextActions[battleCard.instanceId] ?? {
             instanceId: battleCard.instanceId
@@ -266,7 +272,12 @@ export function DeckBrowserPopup({
             const isSelected = selectedIds.includes(battleCard.instanceId);
             if (!card) return null;
 
+            const action = actionsById[battleCard.instanceId] ?? {
+              instanceId: battleCard.instanceId,
+              destination: "none" as const
+            };
             return (
+              <div className="bf-deck-browser-entry" key={battleCard.instanceId}>
               <button
                 type="button"
                 className={`bf-deck-browser-card${isSelected ? " is-selected" : ""}${!canSelectCards ? " is-readonly" : ""}`}
@@ -309,66 +320,14 @@ export function DeckBrowserPopup({
                   forcePortraitZoomPercent={mode === "browse" ? 130 : 140}
                 />
                 <strong>{card.name}</strong>
+                {canEditDestinations && (
+                  <span className="bf-deck-browser-move-order" aria-label={`移動順 ${page * pageSize + index + 1}`}>
+                    {page * pageSize + index + 1}
+                  </span>
+                )}
               </button>
-            );
-          })}
-          {cards.length === 0 && (
-            <p className="bf-deck-browser-empty">表示できるカードはありません。</p>
-          )}
-        </div>
-
-        {canEditDestinations && (
-          <section className="bf-deck-browser-selected" aria-label="選択済みカード">
-            <header className="bf-deck-browser-selected-header">
-              <div>
-                <h3>選択済みカード</h3>
-                <p>
-                  選択中：{selectedCards.length}枚 / 未指定：{unspecifiedCount}枚
-                </p>
-              </div>
-              <div className="bf-deck-browser-bulk">
-                <label>
-                  一括移動先
-                  <select
-                    value={bulkDestination}
-                    onChange={(event) =>
-                      setBulkDestination(
-                        event.target.value as BattleDestination
-                      )
-                    }
-                  >
-                    {availableDestinations.map((destination) => (
-                      <option key={destination.id} value={destination.id}>
-                        {destination.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  disabled={selectedCards.length === 0}
-                  onClick={applyBulkDestination}
-                >
-                  選択中カードへ適用
-                </button>
-              </div>
-            </header>
-            {selectedCards.length === 0 ? (
-              <p>カードを選択してください。</p>
-            ) : (
-              selectedCards.map((battleCard) => {
-                const action =
-                  actionsById[battleCard.instanceId] ?? {
-                    instanceId: battleCard.instanceId,
-                    destination: "none" as const
-                  };
-
-                return (
-                  <article
-                    className="bf-deck-browser-selected-row"
-                    key={battleCard.instanceId}
-                  >
-                    <strong>{getCardName(cardMap, battleCard)}</strong>
+              {canEditDestinations && (
+                <div className="bf-deck-browser-card-destination">
                     <label>
                       移動先
                       <select
@@ -432,10 +391,53 @@ export function DeckBrowserPopup({
                         </label>
                       </>
                     )}
-                  </article>
-                );
-              })
-            )}
+                </div>
+              )}
+              </div>
+            );
+          })}
+          {cards.length === 0 && (
+            <p className="bf-deck-browser-empty">表示できるカードはありません。</p>
+          )}
+        </div>
+
+        {canEditDestinations && (
+          <section className="bf-deck-browser-selected" aria-label="選択済みカード">
+            <header className="bf-deck-browser-selected-header">
+              <div>
+                <h3>選択済みカード</h3>
+                <p>
+                  選択中：{selectedCards.length}枚 / 未指定：{unspecifiedCount}枚
+                </p>
+              </div>
+              <div className="bf-deck-browser-bulk">
+                <label>
+                  一括移動先
+                  <select
+                    value={bulkDestination}
+                    onChange={(event) =>
+                      setBulkDestination(
+                        event.target.value as BattleDestination
+                      )
+                    }
+                  >
+                    {availableDestinations.map((destination) => (
+                      <option key={destination.id} value={destination.id}>
+                        {destination.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={cards.length === 0}
+                  onClick={applyBulkDestination}
+                >
+                  {selectedCards.length > 0 ? "選択中カードへ適用" : "全カードへ適用"}
+                </button>
+              </div>
+            </header>
+
           </section>
         )}
     </BattlePopup>

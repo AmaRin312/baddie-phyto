@@ -6,6 +6,8 @@ export type BattleDestination =
   | "gauge"
   | "drop"
   | "deck"
+  | "deckTop"
+  | "deckBottom"
   | "center"
   | "left"
   | "right"

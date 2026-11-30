@@ -610,10 +610,9 @@ export function BattleController() {
 
     const currentVersion = playerVersionsRef.current[syncedPlayer.seatKey] ?? 0;
     if (syncedPlayer.version <= currentVersion) {
-      const isRecreatedRow =
-        syncedPlayer.version < currentVersion &&
+      const isNewerRow =
         Boolean(latestUpdatedAt && syncedPlayer.updatedAt > latestUpdatedAt);
-      if (!isRecreatedRow) return false;
+      if (!isNewerRow) return false;
       playerVersionsRef.current = {
         ...playerVersionsRef.current,
         [syncedPlayer.seatKey]: 0
@@ -1667,6 +1666,11 @@ export function BattleController() {
     if (command.type === "MOVE_CARD" || command.type === "MOVE_REVEALED_CARD") {
       movementIds = [command.payload.instanceId];
       destinationZone = command.payload.toZone;
+    } else if (command.type === "RETURN_LOOKED_CARDS") {
+      movementIds = command.payload.instanceIds.length > 0
+        ? command.payload.instanceIds
+        : previousState.deckLook?.instanceIds ?? [];
+      destinationZone = "deck";
     } else if (command.type === "MOVE_CARDS") {
       movementIds = command.payload.instanceIds;
       destinationZone = command.payload.toZone;
@@ -1712,6 +1716,11 @@ export function BattleController() {
     }
 
     if (!destinationZone) return [];
+    const deckDestinationLabel = destinationZone === "deck"
+      ? ("deckPosition" in command.payload && command.payload.deckPosition === "top"
+          ? "デッキ上"
+          : "デッキ下")
+      : null;
     const entries: BattleActivityLogEntry[] = [];
     const movedCards: Array<{
       source: NonNullable<ReturnType<typeof getPreviousCard>>;
@@ -1723,14 +1732,14 @@ export function BattleController() {
       if (
         !source ||
         !destination ||
-        (source.zoneId === destination.zoneId && !sourceIsSoul && !destinationIsSoul)
+        (source.zoneId === destination.zoneId && !sourceIsSoul && !destinationIsSoul && !deckDestinationLabel)
       ) return;
       movedCards.push({ source, destination });
       const movedCardName = source.card.visibility === "public" || destination.card.visibility === "public"
         ? cardName(instanceId, true) ?? "カード"
         : "カード";
       const sourceLabel = zoneLabel(source.playerId, source.zoneId);
-      const destinationLabel = zoneLabel(destination.playerId, destination.zoneId);
+      const destinationLabel = deckDestinationLabel ?? zoneLabel(destination.playerId, destination.zoneId);
       entries.push(
         entry(
           `${movedCardName} : ${sourceLabel}${sourceIsSoul ? "（ソウル）" : ""} → ${destinationLabel}${destinationIsSoul ? "（ソウル）" : ""}`,
@@ -3187,7 +3196,10 @@ export function BattleController() {
     card: BattleCard,
     playerId: "self" | "opponent" = "self"
   ) {
-    if (playerId !== "self") return;
+    if (playerId !== "self" || battleCardLookup.get(card.instanceId)?.playerId !== "self") {
+      setDragSelection(null);
+      return;
+    }
 
     if (card.zoneId === "deck" && pendingDeckDragCount != null) {
       const deckCards = battleState?.players.self.zones.deck.cards ?? [];
@@ -3228,6 +3240,10 @@ export function BattleController() {
     card: BattleCard,
     selectedInstanceIds?: string[]
   ) {
+    if (battleCardLookup.get(card.instanceId)?.playerId !== "self") {
+      setDragSelection(null);
+      return;
+    }
     const compositeInstanceIds = getBattleSelectionUnitInstanceIds(battleState, card);
     setDragSelection({
       sourceCard: card,
@@ -3312,6 +3328,10 @@ export function BattleController() {
   }
 
   function handleDragStartSoulCard(parentCard: BattleCard, soulCard: BattleCard) {
+    if (battleCardLookup.get(parentCard.instanceId)?.playerId !== "self") {
+      setSoulDragSelection(null);
+      return;
+    }
     const isSelectedSoulDrag =
       soulSelection.parentInstanceId === parentCard.instanceId &&
       soulSelection.instanceIds.includes(soulCard.instanceId);
@@ -4016,8 +4036,11 @@ export function BattleController() {
   const placementTargetPlayerId =
     selectionMode?.type === "zone" ? selectionMode.playerId : undefined;
   const battleActivityLogs = useMemo(
-    () => Object.values(battleState?.players ?? {})
-      .flatMap((player) => player.activityLogs ?? [])
+    () => Object.entries(battleState?.players ?? {})
+      .flatMap(([playerId, player]) => (player.activityLogs ?? []).map((log) => ({
+        ...log,
+        actorName: playerId === "self" ? "自分" : "相手"
+      })))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
       .slice(-60),
     [battleState]
@@ -4986,6 +5009,7 @@ export function BattleController() {
           }
           description="カードを選択し、移動先を設定してください。未指定カードは移動しません。"
           mode="move"
+          onDoubleClickCard={(card) => setViewer(card.instanceId, { force: true })}
           canDragCards
           onDragStartCard={handlePopupDragStartCard}
           onDragEndCard={handleDragEndCard}

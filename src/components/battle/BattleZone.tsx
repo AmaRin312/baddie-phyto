@@ -717,6 +717,7 @@ function BattleZoneComponent({
                         card={attachedCardRecord}
                         images={imagesByCard.get(attachedCardRecord.id) ?? []}
                         selectedImageId={soulCard.selectedImageId}
+                        showFullImage
                         isPublic={shouldShowFace(soulCard, playerId)}
                         variant="board"
                         sleeveImageUrl={sleeveImageUrl}

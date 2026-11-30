@@ -35,6 +35,15 @@
   background: transparent;
 }
 
+.board.fullImage {
+  overflow: visible;
+  border-radius: 0;
+}
+
+.board.fullImage .image {
+  object-fit: contain;
+}
+
 .board .forcePortraitImage,
 .board .forcePortraitImageCounterClockwise {
   width: 140%;
