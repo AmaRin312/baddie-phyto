@@ -1128,9 +1128,8 @@ export function BattleController() {
       window.clearInterval(timer);
       window.removeEventListener("focus", onResume);
       document.removeEventListener("visibilitychange", onResume);
-      if (!preparationConfirmedRef.current && !ending) {
-        void leaveBattleRoomOnPageExit(roomId, selfSeat);
-      }
+      // Effect cleanup also runs during initialization and dependency changes.
+      // Actual page exits are handled by pagehide; never release a seat here.
     };
   }, [showRoomDeckSelection, roomId, selfSeat, preparationDeadline]);
 
@@ -1193,7 +1192,11 @@ export function BattleController() {
       window.addEventListener(eventName, reportActivity, { passive: true })
     );
     const handlePageHide = () => {
-      void leaveBattleRoomOnPageExit(roomId, selfSeat);
+      // Refresh and tab close share pagehide. Active seats survive refresh;
+      // their existing heartbeat expiry releases closed tabs server-side.
+      if (!deckId && !preparationConfirmedRef.current) {
+        void leaveBattleRoomOnPageExit(roomId, selfSeat);
+      }
     };
     window.addEventListener("pagehide", handlePageHide);
     return () => {
@@ -1203,7 +1206,7 @@ export function BattleController() {
       );
       window.removeEventListener("pagehide", handlePageHide);
     };
-  }, [isRealtimeBattle, roomId, selfSeat]);
+  }, [isRealtimeBattle, roomId, selfSeat, deckId]);
 
   const refreshOpponentSupplyMetadata = useCallback(async () => {
     if (!isRealtimeBattle || !roomId || !selfSeat) return;
@@ -4386,9 +4389,9 @@ export function BattleController() {
     return (
       <main className="bf-battle-loading">
         <p>{message}</p>
-        <Link href="/battle" className="dm-button primary">
+        <a href="/battle" className="dm-button primary">
           対戦開始画面へ戻る
-        </Link>
+        </a>
       </main>
     );
   }

@@ -67,7 +67,8 @@ function shouldPreserveBattleRoomOnPageHide(roomId: string, seat: BattlePlayerSe
   try {
     const raw = sessionStorage.getItem(KEEP_ROOM_ON_PAGEHIDE_KEY);
     if (!raw) return false;
-    sessionStorage.removeItem(KEEP_ROOM_ON_PAGEHIDE_KEY);
+    // One navigation may trigger both React cleanup and pagehide. Keep the
+    // short-lived intent valid for both, rather than consuming it once.
 
     const intent = JSON.parse(raw) as {
       roomId?: string;

@@ -196,6 +196,19 @@ export async function searchDeckCards(input: {
   excludedCardId?: string | null;
 }) {
   const pageSize = Math.min(Math.max(input.pageSize ?? 100, 1), 100);
+  let setIds = input.filters.setIds;
+  if (input.filters.eras.length > 0 && setIds.length === 0) {
+    const options = await loadDeckCardSearchOptions();
+    if (options.error) {
+      return { data: null, error: { message: options.error } };
+    }
+    setIds = options.sets
+      .filter((set) => input.filters.eras.includes(set.eraKey))
+      .map((set) => set.id);
+    if (setIds.length === 0) {
+      return { data: { items: [], totalCount: 0 } as DeckCardSearchResponse, error: null };
+    }
+  }
   const result = await supabase.rpc("search_deck_cards", {
       p_name: input.filters.name.trim() || null,
       p_card_text: input.filters.cardText.trim() || null,
@@ -203,7 +216,7 @@ export async function searchDeckCards(input: {
       p_card_types: input.filters.cardTypes,
       p_race_keywords: input.filters.races.map((race) => race.trim()).filter(Boolean),
       p_eras: input.filters.eras,
-      p_set_ids: input.filters.setIds,
+      p_set_ids: setIds,
       p_original_mode: input.filters.originalMode,
       p_attributes: [
         ...input.filters.attributes,

@@ -224,6 +224,7 @@ function DeckCardSearchPanelComponent({
         >
           詳細検索を開く
         </Button>
+        <div className="dm-deck-search-selected-conditions">
         {chips.length === 0 ? (
           <span className="dm-muted-text">指定なし</span>
         ) : (
@@ -242,6 +243,7 @@ function DeckCardSearchPanelComponent({
             すべてクリア
           </button>
         )}
+        </div>
       </div>
 
       {detailsOpen && (
