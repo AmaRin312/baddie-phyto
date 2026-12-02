@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { CardViewer } from "@/components/cards/CardViewer";
 import { BoardCard } from "@/components/cards/BoardCard";
 import { BattleCompositeCardView } from "@/components/battle/BattleCompositeCardView";
@@ -155,7 +155,7 @@ const HandCards = memo(function HandCards({
         onDropCard("hand");
       }}
     >
-      {cards.map((battleCard) => {
+      {cards.map((battleCard, cardIndex) => {
         const card = cardMap.get(battleCard.cardId);
         if (!card && self) return null;
         const isDragging = draggedCard?.instanceId === battleCard.instanceId;
@@ -164,6 +164,7 @@ const HandCards = memo(function HandCards({
             type="button"
             className={`bf-hand-card-button${selectedInstanceIds.has(battleCard.instanceId) ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`}
             data-battle-card-instance-id={battleCard.instanceId}
+            style={!self ? { zIndex: cardIndex + 1 } : undefined}
             key={battleCard.instanceId}
             draggable={
               self &&
@@ -214,7 +215,7 @@ const HandCards = memo(function HandCards({
             }
           >
             <BoardCard
-              card={card ?? null}
+              card={!self && battleCard.visibility !== "public" ? null : card ?? null}
               images={card ? imagesByCard.get(card.id) ?? [] : []}
               selectedImageId={battleCard.selectedImageId}
               isPublic={self || battleCard.visibility === "public"}
@@ -305,8 +306,10 @@ function BattleSidebarComponent({
   onDoubleClickFaceDownSoul,
   onDropCard
 }: BattleSidebarProps) {
-  const normalizedViewerCards =
-    viewerCards.length > 0 ? viewerCards.slice(0, 2) : activeCard ? [activeCard] : [];
+  const [viewerCount, setViewerCount] = useState<1 | 2>(2);
+  const normalizedViewerCards = viewerCount === 1
+    ? activeCard ? [activeCard] : viewerCards.slice(0, 1)
+    : viewerCards.length > 0 ? viewerCards.slice(0, 2) : activeCard ? [activeCard] : [];
 
   return (
     <aside className="bf-right-panel" aria-label="対戦サイドバー">
@@ -333,6 +336,14 @@ function BattleSidebarComponent({
       <section className="bf-side-panel-card bf-viewer-panel">
         <div className="bf-viewer-panel-header">
           <h2>ビューアー</h2>
+          <div className="bf-viewer-display-switch" role="group" aria-label="ビュアーの表示枚数">
+            {([1, 2] as const).map((count) => (
+              <button type="button" key={count} aria-pressed={viewerCount === count}
+                onClick={(event) => { event.stopPropagation(); setViewerCount(count); }}>
+                {count}枚表示
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className={`bf-viewer-pin${viewerPinned ? " is-pinned" : ""}`}
@@ -345,7 +356,7 @@ function BattleSidebarComponent({
             📌
           </button>
         </div>
-        <div className="bf-viewer-grid">
+        <div className={`bf-viewer-grid${viewerCount === 1 ? " is-single-mode" : ""}`}>
           {normalizedViewerCards.length > 0 ? (
             normalizedViewerCards.map((viewerCard, viewerIndex) => {
               const viewerCardRecord = cardMap.get(viewerCard.cardId);
@@ -357,7 +368,7 @@ function BattleSidebarComponent({
 
               return (
                 <div
-                  className="bf-single-viewer"
+                  className={`bf-single-viewer${viewerCardRecord.orientation === "horizontal" ? " is-landscape" : ""}`}
                   key={`${viewerCard.instanceId}-${viewerIndex}`}
                   onDoubleClick={(event) => {
                     event.stopPropagation();
@@ -386,7 +397,7 @@ function BattleSidebarComponent({
           ) : (
             <p className="bf-viewer-empty">表示中のカードはありません</p>
           )}
-          {normalizedViewerCards.length === 1 && (
+          {viewerCount === 2 && normalizedViewerCards.length === 1 && (
             <div className="bf-single-viewer is-empty">
               <p className="bf-viewer-empty">2枚目</p>
             </div>

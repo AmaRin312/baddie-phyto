@@ -25,6 +25,7 @@ import {
   getAreaStacks,
   isAreaStackZone
 } from "@/lib/battle/battleActions";
+import { orientationDiagnosticsEnabled, stampOrientationChange, traceOrientation } from "@/lib/battle/orientationDiagnostics";
 import { BATTLE_ACTIVITY_LOG_LIMIT } from "@/lib/battle/battleActivityLogs";
 import { isBattleShortcutBlocked } from "@/lib/battle/battleShortcutBlocker";
 import {
@@ -612,14 +613,21 @@ export function BattleController() {
     syncedPlayer: SyncedPlayerBattleState,
     currentSeat: BattlePlayerSeat
   ) => {
+    traceOrientation("received", syncedPlayer.state, { seat: syncedPlayer.seatKey, version: syncedPlayer.version });
     const latestUpdatedAt = playerUpdatedAtRef.current[syncedPlayer.seatKey];
-    if (latestUpdatedAt && syncedPlayer.updatedAt < latestUpdatedAt) return false;
+    if (latestUpdatedAt && syncedPlayer.updatedAt < latestUpdatedAt) {
+      traceOrientation("ignored-old-timestamp", syncedPlayer.state);
+      return false;
+    }
 
     const currentVersion = playerVersionsRef.current[syncedPlayer.seatKey] ?? 0;
     if (syncedPlayer.version <= currentVersion) {
       const isNewerRow =
         Boolean(latestUpdatedAt && syncedPlayer.updatedAt > latestUpdatedAt);
-      if (!isNewerRow) return false;
+      if (!isNewerRow) {
+        traceOrientation("ignored-version", syncedPlayer.state, { currentVersion });
+        return false;
+      }
       playerVersionsRef.current = {
         ...playerVersionsRef.current,
         [syncedPlayer.seatKey]: 0
@@ -1125,6 +1133,30 @@ export function BattleController() {
       }
     };
   }, [showRoomDeckSelection, roomId, selfSeat, preparationDeadline]);
+
+  useEffect(() => {
+    if (!battleState || !orientationDiagnosticsEnabled()) return;
+    const frame = window.requestAnimationFrame(() => {
+      for (const side of ["self", "opponent"] as const) {
+        const player = battleState.players[side];
+        traceOrientation("rendered", player, {
+          side,
+          elements: player.orientationTrace?.cards.map(({ instanceId }) => {
+            const element = document.querySelector<HTMLElement>(
+              `[data-battle-card-instance-id="${CSS.escape(instanceId)}"]`
+            );
+            return {
+              instanceId,
+              found: Boolean(element),
+              restedClass: element?.classList.contains("is-rested"),
+              transform: element ? getComputedStyle(element).transform : null
+            };
+          })
+        });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [battleState]);
 
   const isBattleLoaded = battleState != null;
 
@@ -1866,6 +1898,7 @@ export function BattleController() {
 
     if (!roomId || !selfSeat) return;
     if (!hasSelfPlayerStateChanged(previousState, nextState)) return;
+    nextState.players.self = stampOrientationChange(previousState.players.self, nextState.players.self);
     if (blockedSaveSeatsRef.current.has(selfSeat)) return;
 
     pendingPlayerStateSavesRef.current += 1;
@@ -1876,7 +1909,10 @@ export function BattleController() {
     const saveState = async () => {
       // Every snapshot contains the full board. Send the latest queued one
       // instead of making the opponent wait through obsolete orientations.
-      if (saveSequence !== playerStateSaveSequenceRef.current) return;
+      if (saveSequence !== playerStateSaveSequenceRef.current) {
+        traceOrientation("superseded-in-queue", nextState.players.self);
+        return;
+      }
       const result = await saveSyncedPlayerBattleState({
         roomId,
         seatKey: selfSeat,

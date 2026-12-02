@@ -3370,6 +3370,16 @@ select {
   align-items: flex-start;
 }
 
+.bf-hand-row:not(.is-self) {
+  isolation: isolate;
+  align-items: flex-start;
+}
+
+.bf-hand-row:not(.is-self) > .bf-hand-card-button {
+  position: relative;
+  cursor: default;
+}
+
 .bf-hand-row.is-drop-target {
   outline: 3px dashed rgba(34, 197, 94, 0.86);
   outline-offset: -3px;
@@ -7689,6 +7699,7 @@ body:has(.bf-battle-app) {
 
 .dm-deck-editor-search .dm-app-card {
   min-height: 0;
+  padding: 4px;
 }
 
 .dm-deck-search-layout {
@@ -7723,7 +7734,7 @@ body:has(.bf-battle-app) {
 .dm-deck-search-side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -7745,12 +7756,12 @@ body:has(.bf-battle-app) {
 
 .dm-deck-search-side-controls {
   display: block !important;
-  flex: 1 1 0% !important;
+  flex: 0 0 auto !important;
   width: 100% !important;
   min-width: 0;
-  min-height: 220px;
+  min-height: 0;
   overflow: auto;
-  padding: 0 8px 8px !important;
+  padding: 0 !important;
 }
 
 .dm-deck-search-side-controls .dm-deck-search-panel {
@@ -7912,12 +7923,12 @@ body:has(.bf-battle-app) {
 
 .dm-deck-search-selected-preview {
   display: flex;
-  flex: 0 0 65%;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   min-height: 250px;
-  padding: 8px;
+  padding: 2px;
 }
 
 .dm-deck-search-preview-main {
@@ -8086,21 +8097,16 @@ body:has(.bf-battle-app) {
 }
 
 .dm-deck-search-layout {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 8px;
-}
-
-.dm-deck-search-selected-preview {
-  flex-basis: 72%;
-  max-height: 600px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px;
 }
 
 .dm-deck-search-preview-main > .dm-deck-search-preview-image {
-  max-width: min(100%, 420px);
+  max-width: min(100%, 525px);
 }
 
 .dm-deck-search-preview-main > .dm-deck-search-preview-image.is-horizontal {
-  width: min(100%, 420px);
+  width: min(100%, 525px);
   height: auto;
   max-height: 100%;
   aspect-ratio: 7 / 5;
@@ -8115,7 +8121,7 @@ body:has(.bf-battle-app) {
     display: flex !important;
     flex-direction: column;
     overflow: hidden;
-    padding-bottom: 10px !important;
+    padding-bottom: 0 !important;
   }
 
   .dm-deck-search-side-controls .dm-deck-search-panel {
@@ -8238,6 +8244,19 @@ body:has(.bf-battle-app) {
 .bf-deck-browser-popup.is-browse-mode {
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
+}
+
+.bf-battle-app > .bf-battle-popup-backdrop .bf-battle-popup-fullscreen.is-drop-browser,
+.bf-battle-app > .bf-battle-popup-backdrop .bf-battle-popup-fullscreen.is-deck-viewer {
+  align-self: start;
+  height: 85%;
+}
+
+@media (max-width: 980px) {
+  .bf-battle-app > .bf-battle-popup-backdrop .bf-battle-popup-fullscreen.is-drop-browser,
+  .bf-battle-app > .bf-battle-popup-backdrop .bf-battle-popup-fullscreen.is-deck-viewer {
+    height: calc((100dvh - 20px) * 0.85);
+  }
 }
 
 .bf-deck-browser-popup.is-browse-mode .bf-battle-popup-header {
@@ -8890,4 +8909,40 @@ body:has(.bf-battle-app) {
 .bf-deck-browser-content > .bf-deck-browser-selected {
   max-height: none;
   overflow: visible;
+}
+
+.bf-viewer-display-switch {
+  display: flex;
+  gap: 4px;
+}
+.bf-viewer-display-switch button {
+  border: 1px solid #93c5fd;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: white;
+  color: #1e3a8a;
+  cursor: pointer;
+}
+.bf-viewer-display-switch button[aria-pressed="true"] {
+  background: #2563eb;
+  color: white;
+}
+.bf-viewer-grid.is-single-mode {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bf-viewer-grid.is-single-mode > .bf-single-viewer {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.bf-viewer-grid.is-single-mode > .bf-single-viewer > article {
+  width: min(100cqw, 71.4286cqh);
+  height: auto;
+  max-width: none;
+  max-height: 100%;
+  aspect-ratio: 5 / 7;
+}
+.bf-viewer-grid.is-single-mode > .bf-single-viewer.is-landscape > article {
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 7 / 5;
 }

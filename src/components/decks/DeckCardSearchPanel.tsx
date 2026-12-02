@@ -214,14 +214,6 @@ function DeckCardSearchPanelComponent({
 
   return (
     <div className="dm-deck-search-panel">
-      <label className="dm-deck-search-name">
-        <input
-          value={filters.name}
-          aria-label="カード名検索"
-          placeholder="カード名を入力"
-          onChange={(event) => setFilters({ ...filters, name: event.target.value })}
-        />
-      </label>
 
       <div className="dm-deck-search-chips">
         <Button
@@ -280,6 +272,16 @@ function DeckCardSearchPanelComponent({
             </header>
 
             <div className="dm-deck-search-modal-body">
+              <label className="dm-deck-search-name">
+        <input
+          value={filters.name}
+          aria-label="カード名検索"
+          placeholder="カード名を入力"
+          onChange={(event) => setFilters({ ...filters, name: event.target.value })}
+        />
+      </label>
+
+
               <label className="dm-deck-search-name">
                 カードテキスト
                 <input

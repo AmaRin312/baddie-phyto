@@ -63,6 +63,11 @@ export type PlayerState = {
   zones: Record<BattleZoneId, BattleZone>;
   activeEffectIds?: string[];
   activityLogs?: BattleActivityLogEntry[];
+  orientationTrace?: {
+    operationId: string;
+    operatedAt: string;
+    cards: Array<{ instanceId: string; rested: boolean }>;
+  };
 };
 
 export type BattleRuleState = {

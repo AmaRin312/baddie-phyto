@@ -1,3 +1,4 @@
+import { traceOrientation } from "@/lib/battle/orientationDiagnostics";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 import { trimPlayerActivityLogs } from "@/lib/battle/battleActivityLogs";
@@ -145,6 +146,7 @@ export async function saveSyncedPlayerBattleState(input: {
   versionConflict: boolean;
 }> {
   const state = trimPlayerActivityLogs(input.state);
+  traceOrientation("save-start", state, { expectedVersion: input.expectedVersion, seat: input.seatKey });
   const measurement = startBattleSaveMeasurement(
     `battle_player_states:${input.seatKey}`,
     state
@@ -162,6 +164,7 @@ export async function saveSyncedPlayerBattleState(input: {
   }
 
   if (error) {
+    traceOrientation("save-failed", state, { code: error.code });
     if (error.code !== "40001") console.error(error);
     finishBattleSaveMeasurement(measurement, true, data);
     return {
@@ -174,6 +177,7 @@ export async function saveSyncedPlayerBattleState(input: {
   finishBattleSaveMeasurement(measurement, false, data);
   const result = data as Array<{ version?: number }> | null;
   const version = result?.[0]?.version;
+  traceOrientation("save-complete", state, { version });
   return {
     data: typeof version === "number" ? { version } : null,
     error: typeof version === "number" ? null : "保存結果からバージョンを取得できませんでした。",
