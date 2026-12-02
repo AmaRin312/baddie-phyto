@@ -3148,6 +3148,26 @@ select {
   background: transparent;
 }
 
+.bf-area-stack-card.has-soul-preview > .bf-attached-soul-card.is-landscape-soul {
+  width: 100%;
+  height: 100%;
+  top: calc(10% * var(--bf-soul-layer));
+  left: calc(10% * var(--bf-soul-layer));
+}
+
+.bf-area-stack-card.has-soul-preview > .bf-attached-soul-card.is-turned-soul > .bp-board-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--bf-battle-card-w) * var(--bf-soul-scale, 1));
+  height: calc(var(--bf-battle-card-h) * var(--bf-soul-scale, 1));
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.bf-zone-set .bf-attached-soul-card {
+  --bf-soul-scale: 0.85;
+}
+
 .bf-area-stack-card.has-soul-preview > .bp-board-card,
 .bf-area-stack-card.has-soul-preview > .bf-composite-card-view {
   position: relative;
@@ -7047,7 +7067,7 @@ body:has(.bf-battle-app) {
 }
 
 .bf-player-board.is-mirrored .bf-zone-gauge {
-  top: calc(17% - 159px) !important;
+  top: calc(17% - 129px) !important;
 }
 
 /* Gauge cards are 116px wide after rotation; 58px offsets make each adjacent
@@ -7495,9 +7515,9 @@ body:has(.bf-battle-app) {
 }
 
 .bf-player-board.is-mirrored > .bf-zone-gauge .bf-card-button.is-gauge-card {
-  top: calc(18px + (var(--bf-gauge-row) * 33px) + 50px) !important;
+  top: calc(18px + (var(--bf-gauge-row) * 24.75px) + 50px) !important;
   transform:
-    translate(calc(var(--bf-gauge-column) * -50px), 0)
+    translate(calc(var(--bf-gauge-column) * -37.5px), 0)
     rotate(90deg) !important;
 }
 
@@ -7510,9 +7530,9 @@ body:has(.bf-battle-app) {
 }
 
 .bf-player-board.is-mirrored > .bf-zone-gauge .bf-card-button.is-gauge-card.is-selected {
-  top: calc(18px + (var(--bf-gauge-row) * 33px) + 50px) !important;
+  top: calc(18px + (var(--bf-gauge-row) * 24.75px) + 50px) !important;
   transform:
-    translate(calc(var(--bf-gauge-column) * -50px), 0)
+    translate(calc(var(--bf-gauge-column) * -37.5px), 0)
     rotate(90deg)
     scale(1.04) !important;
 }
@@ -8633,12 +8653,16 @@ body:has(.bf-battle-app) {
   transform: none !important;
 }
 
-/* Gauge cards use the same physical size on both sides. The opponent board's
-   180-degree parent rotation supplies the mirrored orientation. */
+/* The opponent board's parent rotation supplies the mirrored orientation. */
 .bf-player-board > .bf-zone-gauge .bf-card-button.is-gauge-card {
   width: calc(var(--bf-battle-card-w) * 0.72) !important;
   height: calc(var(--bf-battle-card-h) * 0.72) !important;
   overflow: visible !important;
+}
+
+.bf-player-board.is-mirrored > .bf-zone-gauge .bf-card-button.is-gauge-card {
+  width: calc(var(--bf-battle-card-w) * 0.54) !important;
+  height: calc(var(--bf-battle-card-h) * 0.54) !important;
 }
 
 .bf-player-board > .bf-zone-gauge,

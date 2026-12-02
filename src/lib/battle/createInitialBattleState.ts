@@ -15,6 +15,8 @@ type CreateInitialBattleStateInput = {
     "card_id" | "initial_hand" | "initial_gauge" | "initial_life"
   >;
   buddyCardId: string;
+  selectedFlagImageId?: string | null;
+  selectedBuddyImageId?: string | null;
   deckCards: Array<
     Pick<DeckCardRecord, "card_id" | "quantity" | "selected_image_id">
   >;
@@ -135,6 +137,8 @@ export function createEmptyBattleState(): BattleState {
 export function createInitialBattleState({
   flag,
   buddyCardId,
+  selectedFlagImageId,
+  selectedBuddyImageId,
   deckCards,
   random = Math.random
 }: CreateInitialBattleStateInput): BattleState {
@@ -146,6 +150,7 @@ export function createInitialBattleState({
   const opponent = createEmptyPlayer("opponent", "相手");
 
   const flagCard = createBattleCard({
+    selectedImageId: selectedFlagImageId,
     cardId: flag.card_id,
     ownerId: "self",
     zoneId: "flag",
@@ -153,6 +158,7 @@ export function createInitialBattleState({
     index: 0
   });
   const buddyCard = createBattleCard({
+    selectedImageId: selectedBuddyImageId,
     cardId: buddyCardId,
     ownerId: "self",
     zoneId: "buddy",

@@ -2,6 +2,7 @@ export type ShortcutCategory = "basic" | "life" | "battle";
 
 export type ShortcutActionId =
   | "draw_one"
+  | "charge_gauge_one"
   | "clear_selection"
   | "life_plus"
   | "life_minus"

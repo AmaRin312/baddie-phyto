@@ -28,6 +28,8 @@ type BattleSidebarProps = {
   activeCard: BattleCard | null;
   activeCardPlayerId?: "self" | "opponent";
   soulListPosition?: { left: number; top: number } | null;
+  soulListParentCard?: BattleCard | null;
+  soulListPlayerId?: "self" | "opponent";
   viewerCards: BattleCard[];
   cardMap: Map<string, CardRecord>;
   imagesByCard: Map<string, CardImageRecord[]>;
@@ -277,6 +279,8 @@ function BattleSidebarComponent({
   activeCard,
   activeCardPlayerId = "self",
   soulListPosition,
+  soulListParentCard,
+  soulListPlayerId,
   viewerCards,
   cardMap,
   imagesByCard,
@@ -389,12 +393,12 @@ function BattleSidebarComponent({
           )}
         </div>
         <SoulCardList
-          readOnly={activeCardPlayerId === "opponent"}
-          parentCard={activeCard}
+          readOnly={soulListPlayerId === "opponent"}
+          parentCard={soulListParentCard ?? null}
           position={soulListPosition}
           cardMap={cardMap}
           imagesByCard={imagesByCard}
-          sleeveImageUrl={sleeveImageUrls?.[activeCardPlayerId]}
+          sleeveImageUrl={sleeveImageUrls?.[soulListPlayerId ?? "self"]}
           selectedSoulInstanceIds={selectedSoulInstanceIds}
           onSelectSoulCard={onSelectSoulCard}
           onDragStartSoulCard={onDragStartSoulCard}

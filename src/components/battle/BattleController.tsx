@@ -35,6 +35,7 @@ import {
 } from "@/lib/battle/textCommands";
 import {
   cleanupExpiredBattleRooms,
+  activateBattleRoomSeat,
   leaveBattleRoomOnPageExit,
   leaveBattleRoom,
   loadBattleRoom,
@@ -256,6 +257,8 @@ type PendingSoulVisibilityPopup = {
 type BattleResetSource = {
   flag: Parameters<typeof createInitialBattleState>[0]["flag"];
   buddyCardId: string;
+  selectedFlagImageId?: string | null;
+  selectedBuddyImageId?: string | null;
   deckCards: Parameters<typeof createInitialBattleState>[0]["deckCards"];
 };
 
@@ -405,6 +408,8 @@ export function BattleController() {
     useState<SiteSupplySettingsRecord | null>(null);
   const [battleDeck, setBattleDeck] = useState<DeckRecord | null>(null);
   const [showRoomDeckSelection, setShowRoomDeckSelection] = useState(false);
+  const [preparationDeadline, setPreparationDeadline] = useState<number | null>(null);
+  const preparationConfirmedRef = useRef(false);
   const [roomDeckOptions, setRoomDeckOptions] = useState<DeckRecord[]>([]);
   const [roomDeckSelectionId, setRoomDeckSelectionId] = useState("");
   const [roomDeckCollectionFilter, setRoomDeckCollectionFilter] = useState<"all" | "private" | "public" | "default">("private");
@@ -485,6 +490,7 @@ export function BattleController() {
   const [pendingHyakuganHeavenId, setPendingHyakuganHeavenId] =
     useState<string | null>(null);
   const [soulListPosition, setSoulListPosition] = useState<{ left: number; top: number } | null>(null);
+  const [soulListParentId, setSoulListParentId] = useState<string | null>(null);
   const [viewerInstanceIds, setViewerInstanceIds] = useState<string[]>([]);
   const nextViewerSlotRef = useRef<0 | 1>(0);
   const [shortcutSettings, setShortcutSettings] = useState<
@@ -525,6 +531,7 @@ export function BattleController() {
   const blockedSaveSeatsRef = useRef(new Set<BattlePlayerSeat>());
   const playerStateSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingPlayerStateSavesRef = useRef(0);
+  const playerStateSaveSequenceRef = useRef(0);
   const opponentPresenceRefreshIdRef = useRef(0);
   const opponentRoomIdentityRef = useRef<string | null | undefined>(undefined);
 
@@ -631,6 +638,9 @@ export function BattleController() {
       seatKey: syncedPlayer.seatKey,
       selfSeat: currentSeat
     });
+    // A save acknowledgement may describe an older local operation while
+    // newer operations are still queued. Keep the optimistic local board.
+    if (playerId === "self" && pendingPlayerStateSavesRef.current > 0) return true;
     setBattleState((current) =>
       current
         ? {
@@ -701,6 +711,8 @@ export function BattleController() {
         ).then(setDeckCreatorNicknames);
         const currentRoomDeckId =
           selfSeat === "player1" ? room.host_deck_id : room.guest_deck_id;
+        const preparingSince = selfSeat === "player1" ? room.host_preparing_since : room.guest_preparing_since;
+        setPreparationDeadline(preparingSince ? Date.parse(preparingSince) + 300_000 : Date.now() + 300_000);
         setRoomDeckOptions(availableDecks);
         setRoomDeckCollectionFilter("private");
         setRoomDeckEraFilter(getLastSelectedDeckEra(availableDecks));
@@ -893,6 +905,8 @@ export function BattleController() {
       const resetSource: BattleResetSource = {
         flag: flagResult.data,
         buddyCardId: deckResponse.data.buddy_card_id,
+        selectedFlagImageId: deckResponse.data.selected_flag_image_id,
+        selectedBuddyImageId: deckResponse.data.selected_buddy_image_id,
         deckCards: activeDeckCards
       };
       const freshBattleState = createInitialBattleState(resetSource);
@@ -934,6 +948,14 @@ export function BattleController() {
         }
       });
 
+      if (isRealtimeBattle && selfSeat) {
+        const activated = await activateBattleRoomSeat(roomId, selfSeat);
+        if (activated.error) {
+          setMessage(activated.error);
+          setLoading(false);
+          return;
+        }
+      }
       const initialSaveTasks: Promise<void>[] = [];
       if (!savedBattleStateResult.data) {
         initialSaveTasks.push((async () => {
@@ -1036,6 +1058,7 @@ export function BattleController() {
       return;
     }
 
+    preparationConfirmedRef.current = true;
     preserveBattleRoomForNavigation(roomId, selfSeat);
     window.location.href = buildBattleUrl({
       deckId: effectiveRoomDeckSelectionId,
@@ -1078,6 +1101,30 @@ export function BattleController() {
 
     return () => window.clearTimeout(timeoutId);
   }, [loadBattle]);
+
+  useEffect(() => {
+    if (!showRoomDeckSelection || !roomId || !selfSeat || preparationDeadline == null) return;
+    let ending = false;
+    const expire = async () => {
+      if (ending || preparationConfirmedRef.current || Date.now() < preparationDeadline) return;
+      ending = true;
+      await leaveBattleRoom(roomId, selfSeat);
+      window.location.replace("/");
+    };
+    const timer = window.setInterval(() => { void expire(); }, 1000);
+    const onResume = () => { void expire(); };
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
+    void expire();
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onResume);
+      if (!preparationConfirmedRef.current && !ending) {
+        void leaveBattleRoomOnPageExit(roomId, selfSeat);
+      }
+    };
+  }, [showRoomDeckSelection, roomId, selfSeat, preparationDeadline]);
 
   const isBattleLoaded = battleState != null;
 
@@ -1176,8 +1223,11 @@ export function BattleController() {
       ? roomResult.data.guest_user_id
       : roomResult.data.host_user_id;
     const opponentSeat = getOpponentSeat(selfSeat);
+    const opponentPreparing = selfSeat === "player1"
+      ? roomResult.data.guest_preparing_since
+      : roomResult.data.host_preparing_since;
     const opponentIsPresent = Boolean(
-      opponentUserId && roomResult.data.status !== "disbanded"
+      opponentUserId && !opponentPreparing && roomResult.data.status !== "disbanded"
     );
     const opponentDeckId = selfSeat === "player1"
       ? roomResult.data.guest_deck_id
@@ -1819,10 +1869,14 @@ export function BattleController() {
     if (blockedSaveSeatsRef.current.has(selfSeat)) return;
 
     pendingPlayerStateSavesRef.current += 1;
+    const saveSequence = ++playerStateSaveSequenceRef.current;
     setSavingSeatKeys((current) => Array.from(new Set([...current, selfSeat])));
     setSyncMessage("");
 
     const saveState = async () => {
+      // Every snapshot contains the full board. Send the latest queued one
+      // instead of making the opponent wait through obsolete orientations.
+      if (saveSequence !== playerStateSaveSequenceRef.current) return;
       const result = await saveSyncedPlayerBattleState({
         roomId,
         seatKey: selfSeat,
@@ -1845,17 +1899,19 @@ export function BattleController() {
 
         const latestSeat = latest.data[selfSeat];
         if (latestSeat) {
-          rememberPlayerVersion(selfSeat, latestSeat.version);
-          setRealtimeStatus("connected");
-          setSyncMessage("");
-          if (pendingPlayerStateSavesRef.current === 1) {
-            setBattleState((current) =>
-              current
-                ? mergePlayerStates(current, {
-                    self: latestSeat.state
-                  })
-                : current
-            );
+          replacePlayerVersion(selfSeat, latestSeat.version);
+          const retried = await saveSyncedPlayerBattleState({
+            roomId,
+            seatKey: selfSeat,
+            state: nextState.players.self,
+            expectedVersion: latestSeat.version
+          });
+          if (retried.data) {
+            rememberPlayerVersion(selfSeat, retried.data.version);
+            setRealtimeStatus("connected");
+            setSyncMessage("");
+          } else {
+            setSyncMessage("操作の同期再送に失敗しました。再読み込み前に接続状態を確認してください。");
           }
           return;
         }
@@ -2512,6 +2568,12 @@ export function BattleController() {
           }
         });
         return;
+      case "charge_gauge_one":
+        executeShortcutCommand({
+          type: "MOVE_TOP_DECK_CARD",
+          payload: { playerId: "self", toZone: "gauge" }
+        });
+        return;
       case "clear_selection":
         handleClearSelection();
         return;
@@ -3028,6 +3090,7 @@ export function BattleController() {
     }
 
     if (input?.anchor && card.soul.length > 0 && canDisplayInViewer(card, playerId)) {
+      setSoulListParentId(card.instanceId);
       setSoulListPosition({
         left: Math.max(8, Math.min(input.anchor.right + 8, window.innerWidth - 248)),
         top: Math.max(8, Math.min(input.anchor.bottom + 8, window.innerHeight - 204))
@@ -4118,7 +4181,7 @@ export function BattleController() {
             <div>
               <p className="dm-kicker">{roomDeckSelectionName}</p>
               <h1>使用するデッキを選択</h1>
-              <p>対戦で使うデッキを選んでください。</p>
+              <p>準備中です。5分以内にデッキを選んでください。時間を過ぎると退室してホームに戻ります。</p>
             </div>
             <span className="bf-deck-change-summary">候補 {filteredRoomDeckOptions.length}件</span>
           </header>
@@ -4669,6 +4732,8 @@ export function BattleController() {
         activeCard={activeCard}
         activeCardPlayerId={activeCardPlayerId}
         soulListPosition={soulListPosition}
+        soulListParentCard={soulListParentId ? battleCardLookup.get(soulListParentId)?.card ?? null : null}
+        soulListPlayerId={soulListParentId ? battleCardLookup.get(soulListParentId)?.playerId : undefined}
         viewerCards={viewerCards}
         cardMap={cardMap}
         imagesByCard={imagesByCard}

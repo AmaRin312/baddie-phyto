@@ -101,8 +101,11 @@ function buildBattleRoomEntryUrl(room: BattleRoomRecord, seat: BattlePlayerSeat)
 
 function getRoomOccupancyLabel(room: BattleRoomRecord) {
   const count =
-    Number(Boolean(room.host_user_id)) + Number(Boolean(room.guest_user_id));
-  return `${count}/2`;
+    Number(Boolean(room.host_user_id) && !room.host_preparing_since) +
+    Number(Boolean(room.guest_user_id) && !room.guest_preparing_since);
+  const preparing = Number(Boolean(room.host_user_id && room.host_preparing_since)) +
+    Number(Boolean(room.guest_user_id && room.guest_preparing_since));
+  return `${count}/2（準備中 ${preparing}人）`;
 }
 
 export function BattleStartPanel() {
@@ -262,12 +265,14 @@ export function BattleStartPanel() {
           const currentRoom = roomsRef.current.find(
             (room) => room.room_id === updatedRoom.room_id
           );
-          const occupiedCount = (room: BattleRoomRecord) =>
-            Number(Boolean(room.host_user_id)) + Number(Boolean(room.guest_user_id));
-
-          // Heartbeats also update battle_rooms. Ignore those events and only
-          // fetch the room list when the number of occupied seats changes.
-          if (!currentRoom || occupiedCount(currentRoom) !== occupiedCount(updatedRoom)) {
+          // Preparation becoming active changes the label without changing
+          // seat ownership. Ignore heartbeats, but refresh on either transition.
+          if (!currentRoom ||
+              currentRoom.host_user_id !== updatedRoom.host_user_id ||
+              currentRoom.guest_user_id !== updatedRoom.guest_user_id ||
+              currentRoom.host_preparing_since !== updatedRoom.host_preparing_since ||
+              currentRoom.guest_preparing_since !== updatedRoom.guest_preparing_since ||
+              currentRoom.status !== updatedRoom.status) {
             void refreshRooms();
           }
         }

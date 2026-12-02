@@ -703,7 +703,7 @@ function BattleZoneComponent({
                   return (
                     <span
                       aria-hidden="true"
-                      className="bf-attached-soul-card"
+                      className={`bf-attached-soul-card${areaIsNativeHorizontal && !isHyakuganComposite ? " is-landscape-soul" : ""}${areaIsNativeHorizontal && !isHyakuganComposite && attachedCardRecord.orientation !== "horizontal" ? " is-turned-soul" : ""}`}
                       key={soulCard.instanceId}
                       data-soul-order={soulIndex + 1}
                       style={
@@ -718,6 +718,7 @@ function BattleZoneComponent({
                         images={imagesByCard.get(attachedCardRecord.id) ?? []}
                         selectedImageId={soulCard.selectedImageId}
                         showFullImage
+                        preserveOrientation={areaIsNativeHorizontal && !isHyakuganComposite}
                         isPublic={shouldShowFace(soulCard, playerId)}
                         variant="board"
                         sleeveImageUrl={sleeveImageUrl}

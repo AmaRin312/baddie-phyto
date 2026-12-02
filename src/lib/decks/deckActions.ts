@@ -274,6 +274,7 @@ export async function loadDeckListPages(input: {
   pageSize: number;
   eraKey?: DeckEraKey | "";
   flagId?: string;
+  creatorId?: string;
 }): Promise<CachedDeckPagesResponse> {
   const key = [
     input.ownerId,
@@ -282,7 +283,8 @@ export async function loadDeckListPages(input: {
     input.pages.default,
     input.pageSize,
     input.eraKey ?? "",
-    input.flagId ?? ""
+    input.flagId ?? "",
+    input.creatorId ?? ""
   ].join(":");
   const cached = getTimedCache(deckSectionsCache, key);
   if (cached) return cached;
@@ -292,6 +294,25 @@ export async function loadDeckListPages(input: {
   const cacheGeneration = deckPageCacheGeneration;
   const request: Promise<CachedDeckPagesResponse> = (async () => {
     try {
+      if (input.creatorId) {
+        const result = await loadDecks();
+        if (result.error) return { data: null, error: result.error };
+        const sections = ["own", "public", "default"] as const;
+        const data = Object.fromEntries(sections.map((section) => {
+          const filtered = (result.data ?? []).filter((deck) =>
+            (section === "own"
+              ? deck.owner_id === input.ownerId && deck.deck_visibility !== "public" && deck.deck_visibility !== "default"
+              : deck.deck_visibility === section && deck.owner_id === input.creatorId) &&
+            (!input.eraKey || deck.era_key === input.eraKey) &&
+            (!input.flagId || deck.flag_id === input.flagId)
+          );
+          const start = input.pages[section] * input.pageSize;
+          return [section, { items: filtered.slice(start, start + input.pageSize), totalCount: filtered.length }];
+        })) as DeckListPages;
+        const response = { data, error: null };
+        if (cacheGeneration === deckPageCacheGeneration) setTimedCache(deckSectionsCache, key, response);
+        return response;
+      }
       const result = await supabase.rpc("list_deck_sections_page", {
         p_era_key: input.eraKey || null,
         p_flag_id: input.flagId || null,

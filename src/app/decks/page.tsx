@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { CardViewer } from "@/components/cards/CardViewer";
 import { AppCard } from "@/components/common/card/AppCard";
 import { AppShell } from "@/components/common/layout/AppShell";
-import { getOrCreateProfile } from "@/lib/auth/getOrCreateProfile";
+import { getOrCreateProfile, loadProfileNicknamesByIds } from "@/lib/auth/getOrCreateProfile";
 import { loadCardsByIds } from "@/lib/cards/cardActions";
 import { loadHyakuganCompositeCardIds } from "@/lib/cards/cardAbilityActions";
 import {
   copyDeck,
   deleteDeck,
   loadDeckListPages,
+  loadDecks,
   loadDeckCards,
   type DeckListSection
 } from "@/lib/decks/deckActions";
@@ -47,7 +48,7 @@ const LAST_AVAILABLE_DECK_ERA = DECK_ERA_OPTIONS[DECK_ERA_OPTIONS.length - 1]?.v
 
 function sortDeckFlags(flags: readonly FlagRecord[]) {
   const worldPriority = new Map(
-    [...CARD_CSV_OFFICIAL_WORLDS].reverse().map((world, index) => [world as string, index])
+    [...CARD_CSV_OFFICIAL_WORLDS].map((world, index) => [world as string, index])
   );
   return flags
     .map((flag, index) => ({ flag, index }))
@@ -108,6 +109,24 @@ export default function DecksPage() {
   const [eraFilter, setEraFilter] = useState<DeckEraKey | "">("");
   const [eraFilterReady, setEraFilterReady] = useState(false);
   const [flagFilter, setFlagFilter] = useState("");
+  const [creatorFilter, setCreatorFilter] = useState("");
+  const [creatorOptions, setCreatorOptions] = useState<Array<{ id: string; label: string }>>([]);
+  useEffect(() => {
+    if (!currentUserId) return;
+    let cancelled = false;
+    void loadDecks().then(async (result) => {
+      if (result.error) return;
+      const ids = [...new Set((result.data ?? [])
+        .filter((deck) => deck.deck_visibility === "public" || deck.deck_visibility === "default")
+        .map((deck) => deck.owner_id))];
+      const names = await loadProfileNicknamesByIds(ids);
+      if (!cancelled) setCreatorOptions(ids.map((id) => ({
+        id, label: id === currentUserId ? "自分" : names.get(id) ?? `ユーザー (${id.slice(0, 8)})`
+      })).sort((a, b) => a.label.localeCompare(b.label, "ja")));
+    });
+    return () => { cancelled = true; };
+  }, [currentUserId]);
+
   const [sectionPages, setSectionPages] = useState<Record<string, number>>({});
   const [collapsedDeckSections, setCollapsedDeckSections] = useState<Record<string, boolean>>({});
   const [sectionCounts, setSectionCounts] = useState<Record<string, number>>({});
@@ -275,7 +294,8 @@ export default function DecksPage() {
       },
       pageSize: DECKS_PER_PAGE,
       eraKey: eraFilter,
-      flagId: flagFilter
+      flagId: flagFilter,
+      creatorId: creatorFilter
     }).then((pageResult) => {
       if (cancelled) return;
       if (pageResult.error || !pageResult.data) {
@@ -321,7 +341,7 @@ export default function DecksPage() {
       }
     });
     return () => { cancelled = true; };
-  }, [currentUserId, eraFilter, eraFilterReady, flagFilter, pageRefreshKey, sectionPages]);
+  }, [currentUserId, eraFilter, eraFilterReady, flagFilter, creatorFilter, pageRefreshKey, sectionPages]);
 
   useEffect(() => {
     if (loading || !currentUserId) return;
@@ -736,6 +756,22 @@ export default function DecksPage() {
           <option value="">フラッグ: すべて</option>
           {sortDeckFlags(flags.filter(flag => flag.is_active && flag.can_be_selected_as_flag)).map(flag => (
             <option key={flag.id} value={flag.id}>{flag.name ?? "名称未設定"}</option>
+          ))}
+        </select>
+        <select
+          className="dm-deck-management-filter"
+          value={creatorFilter}
+          disabled={loading || loadingPageAssets}
+          aria-label="共有・サンプルデッキの製作者で絞り込み"
+          onChange={(event) => {
+            setLoadingPageAssets(true);
+            setCreatorFilter(event.target.value);
+            resetSectionPages();
+          }}
+        >
+          <option value="">製作者: すべて</option>
+          {creatorOptions.map((creator) => (
+            <option key={creator.id} value={creator.id}>{creator.label}</option>
           ))}
         </select>
       </div>

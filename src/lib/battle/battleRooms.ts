@@ -9,6 +9,8 @@ export type BattleRoomRecord = {
   name: string;
   status: BattleRoomStatus;
   host_user_id: string | null;
+  host_preparing_since?: string | null;
+  guest_preparing_since?: string | null;
   host_deck_id: string | null;
   host_last_seen_at: string | null;
   host_last_activity_at: string | null;
@@ -449,4 +451,11 @@ export async function updateBattleRoomDeck(input: {
   }
 
   return { data, error: null };
+}
+
+export async function activateBattleRoomSeat(roomId: string, seat: BattlePlayerSeat) {
+  const { data, error } = await supabase.rpc("activate_battle_room_seat", {
+    p_room_id: roomId, p_seat_key: seat
+  });
+  return { error: error?.message ?? (data === true ? null : "準備時間が終了したか、参加席を確認できませんでした。") };
 }

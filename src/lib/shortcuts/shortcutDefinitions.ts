@@ -28,6 +28,12 @@ export const SHORTCUT_ACTION_DEFINITIONS: readonly ShortcutActionDefinition[] = 
     defaultBinding: key("KeyV")
   },
   {
+    id: "charge_gauge_one",
+    label: "山札の上から1枚をゲージに置く",
+    category: "basic",
+    defaultBinding: key("KeyR")
+  },
+  {
     id: "clear_selection",
     label: "選択解除",
     category: "basic",
