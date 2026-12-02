@@ -174,6 +174,10 @@ export function AuthForm({ mode, initialMessage = "" }: AuthFormProps) {
       ) : activeAccount ? (
         <div className="dm-auth-account-state">
           <p className="dm-muted-text">サイトにログイン中: {activeAccount}</p>
+          <a className="dm-button primary" href="/home" aria-disabled={loading}
+            onClick={(event) => { if (loading) event.preventDefault(); }}>
+            このアカウントで続ける
+          </a>
           <button
             className="dm-button secondary"
             type="button"

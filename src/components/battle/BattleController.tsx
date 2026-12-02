@@ -1158,6 +1158,12 @@ export function BattleController() {
   }, [battleState]);
 
   const isBattleLoaded = battleState != null;
+  const [orientationDebugActive, setOrientationDebugActive] = useState(false);
+  useEffect(() => {
+    const enabled = orientationDiagnosticsEnabled();
+    setOrientationDebugActive(enabled);
+    if (enabled) console.info("[battle-orientation] diagnostic-ready", { mode: isRealtimeBattle ? "match" : "solo", seat: selfSeat });
+  }, [isRealtimeBattle, selfSeat]);
 
   useEffect(() => {
     if (!isRealtimeBattle || !roomId || !selfSeat) return;
@@ -1894,6 +1900,7 @@ export function BattleController() {
     previousState: BattleState,
     nextState: BattleState
   ) {
+    nextState.players.self = stampOrientationChange(previousState.players.self, nextState.players.self);
     if (!isRealtimeBattle) {
       persistBattleState(nextState);
       return;
@@ -1901,7 +1908,6 @@ export function BattleController() {
 
     if (!roomId || !selfSeat) return;
     if (!hasSelfPlayerStateChanged(previousState, nextState)) return;
-    nextState.players.self = stampOrientationChange(previousState.players.self, nextState.players.self);
     if (blockedSaveSeatsRef.current.has(selfSeat)) return;
 
     pendingPlayerStateSavesRef.current += 1;
@@ -4418,6 +4424,11 @@ export function BattleController() {
       className={`bf-battle-app${battleMenuOpen ? " is-menu-open" : " is-menu-closed"}`}
       onClick={handleBattleBackgroundClick}
     >
+      {orientationDebugActive && (
+        <span style={{ position: "fixed", right: 8, bottom: 8, zIndex: 300, padding: "4px 8px", background: "#fef3c7", color: "#713f12", pointerEvents: "none" }}>
+          カード向き診断：有効
+        </span>
+      )}
       {battleLogsVisible && <section
         className="bf-battle-live-logs"
         style={battleLogCenter ?? undefined}

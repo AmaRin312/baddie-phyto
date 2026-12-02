@@ -8244,6 +8244,12 @@ body:has(.bf-battle-app) {
 .bf-deck-browser-popup.is-browse-mode {
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
+  box-shadow: none;
+}
+
+.bf-battle-popup-backdrop:has(> .is-drop-browser),
+.bf-battle-popup-backdrop:has(> .is-deck-viewer) {
+  background: transparent;
 }
 
 .bf-battle-app > .bf-battle-popup-backdrop .bf-battle-popup-fullscreen.is-drop-browser,
