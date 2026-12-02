@@ -16,6 +16,7 @@ import { BiriKinataTargetPopup } from "@/components/battle/BiriKinataTargetPopup
 import { BattleBoard } from "@/components/battle/BattleBoard";
 import { BattleDeckContextMenu } from "@/components/battle/BattleDeckContextMenu";
 import { BattlePopup } from "@/components/battle/BattlePopup";
+import { OrientationDiagnosticPanel } from "@/components/battle/OrientationDiagnosticPanel";
 import { BattleSidebar } from "@/components/battle/BattleSidebar";
 import { DeckBrowserPopup } from "@/components/battle/DeckBrowserPopup";
 import { DeckCountPopup } from "@/components/battle/DeckCountPopup";
@@ -25,7 +26,7 @@ import {
   getAreaStacks,
   isAreaStackZone
 } from "@/lib/battle/battleActions";
-import { orientationDiagnosticsEnabled, stampOrientationChange, traceOrientation } from "@/lib/battle/orientationDiagnostics";
+import { orientationDiagnosticsEnabled, recordOrientationDiagnostic, stampOrientationChange, traceOrientation } from "@/lib/battle/orientationDiagnostics";
 import { BATTLE_ACTIVITY_LOG_LIMIT } from "@/lib/battle/battleActivityLogs";
 import { isBattleShortcutBlocked } from "@/lib/battle/battleShortcutBlocker";
 import {
@@ -1162,7 +1163,7 @@ export function BattleController() {
   useEffect(() => {
     const enabled = orientationDiagnosticsEnabled();
     setOrientationDebugActive(enabled);
-    if (enabled) console.info("[battle-orientation] diagnostic-ready", { mode: isRealtimeBattle ? "match" : "solo", seat: selfSeat });
+    if (enabled) recordOrientationDiagnostic("diagnostic-ready", { mode: isRealtimeBattle ? "match" : "solo", seat: selfSeat });
   }, [isRealtimeBattle, selfSeat]);
 
   useEffect(() => {
@@ -2037,6 +2038,9 @@ export function BattleController() {
   }
 
   function executeCommand(command: BattleCommand) {
+    if (command.type === "TOGGLE_CARD_ORIENTATION" || command.type === "STAND_ALL_BATTLE_CARDS") {
+      recordOrientationDiagnostic("command-requested", { command: command.type });
+    }
     if (!isAllowedSelfSideCommand(command)) {
       setSyncMessage("通常操作では相手側PlayerStateを直接変更できません。");
       return;
@@ -4424,11 +4428,7 @@ export function BattleController() {
       className={`bf-battle-app${battleMenuOpen ? " is-menu-open" : " is-menu-closed"}`}
       onClick={handleBattleBackgroundClick}
     >
-      {orientationDebugActive && (
-        <span style={{ position: "fixed", right: 8, bottom: 8, zIndex: 300, padding: "4px 8px", background: "#fef3c7", color: "#713f12", pointerEvents: "none" }}>
-          カード向き診断：有効
-        </span>
-      )}
+      {orientationDebugActive && <OrientationDiagnosticPanel />}
       {battleLogsVisible && <section
         className="bf-battle-live-logs"
         style={battleLogCenter ?? undefined}
