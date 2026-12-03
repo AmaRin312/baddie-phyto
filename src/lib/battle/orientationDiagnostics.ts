@@ -1,8 +1,21 @@
 import type { PlayerState } from "@/types/battle";
 
 export function orientationDiagnosticsEnabled() {
-  return typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("orientationDebug") === "1";
+  if (typeof window === "undefined") return false;
+  const setting = new URLSearchParams(window.location.search).get("orientationDebug");
+  try {
+    if (setting === "0") {
+      window.sessionStorage.removeItem("battle-orientation-debug");
+      return false;
+    }
+    if (setting === "1") {
+      window.sessionStorage.setItem("battle-orientation-debug", "1");
+      return true;
+    }
+    return window.sessionStorage.getItem("battle-orientation-debug") === "1";
+  } catch {
+    return setting === "1";
+  }
 }
 
 const diagnosticRecords: string[] = [];

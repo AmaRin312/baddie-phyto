@@ -242,7 +242,7 @@ function BattleZoneComponent({
             })))
     );
   const draggedSingleCard = draggedCard ?? draggedSoulCard;
-  const isDraggingCard = draggedCard != null || draggedSoulCard != null;
+  const isDraggingCard = playerId === "self" && (draggedCard != null || draggedSoulCard != null);
   const showOwnDragZoneLabel =
     isDraggingCard &&
     playerId === "self" &&

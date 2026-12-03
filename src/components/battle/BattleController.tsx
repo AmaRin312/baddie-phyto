@@ -500,6 +500,33 @@ export function BattleController() {
   >(mergeWithDefaultShortcuts(null));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [roomPlaymatId, setRoomPlaymatId] = useState<string | null>(null);
+  const [showRoomPlaymatPicker, setShowRoomPlaymatPicker] = useState(false);
+  const roomPlaymatStorageKey = roomId ? `battle-room-playmat:${roomId}:${selfSeat ?? "player1"}` : null;
+  useEffect(() => {
+    if (!roomPlaymatStorageKey) return;
+    try { setRoomPlaymatId(sessionStorage.getItem(roomPlaymatStorageKey)); }
+    catch { setRoomPlaymatId(null); }
+  }, [roomPlaymatStorageKey]);
+
+  function chooseRoomPlaymat(id: string | null) {
+    setRoomPlaymatId(id);
+    if (roomPlaymatStorageKey) {
+      try {
+        if (id) sessionStorage.setItem(roomPlaymatStorageKey, id);
+        else sessionStorage.removeItem(roomPlaymatStorageKey);
+      } catch { /* The choice remains usable for the current page. */ }
+    }
+    setShowRoomPlaymatPicker(false);
+  }
+
+  function clearRoomPlaymat() {
+    setRoomPlaymatId(null);
+    if (roomPlaymatStorageKey) {
+      try { sessionStorage.removeItem(roomPlaymatStorageKey); } catch {}
+    }
+  }
+
   const [showDeckChangePopup, setShowDeckChangePopup] = useState(false);
   const [deckChangeLoading, setDeckChangeLoading] = useState(false);
   const [deckChangeError, setDeckChangeError] = useState("");
@@ -1545,10 +1572,10 @@ export function BattleController() {
     const supplyId =
       supplyType === "sleeve"
         ? deck?.sleeve_supply_id || siteSupplySettings?.sleeve_supply_id || null
-        : deck?.playmat_supply_id || null;
+        : deck?.playmat_supply_id || (playerId === "self" ? roomPlaymatId : null);
     const supply = battleSupplies.find((item) => item.id === supplyId);
     return getPublicSupplyImageUrl(supply?.image_path);
-  }, [battleDeck, battleSupplies, playerSupplyDecks, siteSupplySettings]);
+  }, [battleDeck, battleSupplies, playerSupplyDecks, siteSupplySettings, roomPlaymatId]);
 
   const playerSleeveImageUrls = useMemo(
     () => ({
@@ -2217,6 +2244,7 @@ export function BattleController() {
         }
       }
 
+      clearRoomPlaymat();
       void cleanupExpiredBattleRooms();
       if (isRealtimeBattle && selfSeat) {
         preserveBattleRoomForNavigation(roomId, selfSeat);
@@ -2563,6 +2591,12 @@ export function BattleController() {
         return;
       }
 
+      if (roomPlaymatId) {
+        try {
+          sessionStorage.setItem(`battle-room-playmat:${createSoloRoomId(resolvedDeckChangeTargetId)}:player1`, roomPlaymatId);
+          if (roomPlaymatStorageKey) sessionStorage.removeItem(roomPlaymatStorageKey);
+        } catch {}
+      }
       window.location.href = buildBattleUrl({
         deckId: resolvedDeckChangeTargetId,
         roomId: createSoloRoomId(resolvedDeckChangeTargetId),
@@ -3439,7 +3473,7 @@ export function BattleController() {
     setPendingSoulVisibilityPopup(null);
   }
 
-  function handleDragStartSoulCard(parentCard: BattleCard, soulCard: BattleCard) {
+  function handleDragStartSoulCard(parentCard: BattleCard, soulCard: BattleCard, instanceIds?: string[]) {
     if (battleCardLookup.get(parentCard.instanceId)?.playerId !== "self") {
       setSoulDragSelection(null);
       return;
@@ -3456,9 +3490,9 @@ export function BattleController() {
     setSoulDragSelection({
       parentCard,
       sourceSoulCard: soulCard,
-      instanceIds: selectedInSameSoul.length > 0
+      instanceIds: instanceIds ?? (selectedInSameSoul.length > 0
         ? selectedInSameSoul
-        : [soulCard.instanceId]
+        : [soulCard.instanceId])
     });
   }
 
@@ -3497,11 +3531,6 @@ export function BattleController() {
 
   function handleDropCard(toZone: BattleZoneId, input: BattleDropInput = {}) {
     if (soulDragSelection) {
-      if (soulDragSelection.instanceIds.length > 1 && isAreaStackZone(toZone)) {
-        setSoulDragSelection(null);
-        return;
-      }
-
       if (toZone === "deck") {
         setPendingDeckDrop({
           kind: "soul",
@@ -4574,6 +4603,9 @@ export function BattleController() {
           <button type="button" onClick={handleChangeDeck}>
             デッキ変更
           </button>
+          <button type="button" onClick={() => setShowRoomPlaymatPicker(true)}>
+            プレイマット選択
+          </button>
           <button type="button" onClick={handleDeleteRoomState}>
             退室
           </button>
@@ -4841,6 +4873,27 @@ export function BattleController() {
           }}
           onClose={() => setShowAbilityNotificationList(false)}
         />
+      )}
+
+      {showRoomPlaymatPicker && (
+        <BattlePopup title="部屋のプレイマット" size="large"
+          description="退室まで使用します。デッキに設定されたプレイマットが優先されます。"
+          onClose={() => setShowRoomPlaymatPicker(false)}>
+          <div className="bf-room-playmat-options">
+            <button type="button" aria-pressed={!roomPlaymatId} onClick={() => chooseRoomPlaymat(null)}>
+              部屋のプレイマットなし
+            </button>
+            {battleSupplies.filter((supply) => supply.supply_type === "playmat" && supply.is_active).map((supply) => (
+              <button type="button" key={supply.id} aria-pressed={roomPlaymatId === supply.id}
+                onClick={() => chooseRoomPlaymat(supply.id)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={getPublicSupplyImageUrl(supply.image_path) ?? undefined} alt={supply.name}
+                  loading="lazy" draggable={false} />
+                <span>{supply.name}</span>
+              </button>
+            ))}
+          </div>
+        </BattlePopup>
       )}
 
       {showDeckChangePopup && (

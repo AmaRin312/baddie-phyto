@@ -2796,21 +2796,22 @@ select {
 }
 
 .bf-board-half.has-playmat {
-  background:
-    linear-gradient(rgba(248, 251, 255, 0.28), rgba(248, 251, 255, 0.28)),
-    var(--bf-player-playmat-image) center / cover no-repeat;
+  isolation: isolate;
+  background: transparent;
 }
 
-.bf-board-half.has-playmat.is-opponent {
-  background:
-    linear-gradient(rgba(219, 234, 254, 0.24), rgba(219, 234, 254, 0.24)),
-    var(--bf-player-playmat-image) center / cover no-repeat;
+.bf-board-half.has-playmat::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: white var(--bf-player-playmat-image) center / cover no-repeat;
 }
 
-.bf-board-half.has-playmat.is-self {
-  background:
-    linear-gradient(rgba(254, 226, 226, 0.2), rgba(254, 226, 226, 0.2)),
-    var(--bf-player-playmat-image) center / cover no-repeat;
+.bf-board-half.has-playmat.is-opponent::before {
+  transform: rotate(180deg);
 }
 
 .bf-player-board-wrap {
@@ -8966,4 +8967,29 @@ body:has(.bf-battle-app) {
 .dm-deck-search-selected-conditions > button {
   box-sizing: border-box;
   min-height: 34px;
+}
+
+.bf-room-playmat-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  overflow: auto;
+}
+.bf-room-playmat-options button {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  background: white;
+  cursor: pointer;
+}
+.bf-room-playmat-options button[aria-pressed="true"] {
+  outline: 3px solid #2563eb;
+  outline-offset: -3px;
+}
+.bf-room-playmat-options img {
+  width: 100%;
+  height: 110px;
+  object-fit: contain;
 }

@@ -19,14 +19,14 @@ type SoulCardListProps = {
     soulCard: BattleCard,
     input?: { shiftKey?: boolean }
   ) => void;
-  onDragStartSoulCard: (parentCard: BattleCard, soulCard: BattleCard) => void;
+  onDragStartSoulCard: (parentCard: BattleCard, soulCard: BattleCard, instanceIds?: string[]) => void;
   onDragEndSoulCard: () => void;
   onContextMenuSoulCard: (
     parentCard: BattleCard,
     soulCard: BattleCard,
     event: MouseEvent<HTMLButtonElement>
   ) => void;
-  onDoubleClickFaceDownSoul: (parentCard: BattleCard, soulCard: BattleCard) => void;
+  onDoubleClickFaceDownSoul: (parentCard: BattleCard, soulCard: BattleCard, instanceIds?: string[]) => void;
 };
 
 export function SoulCardList({
@@ -57,6 +57,18 @@ export function SoulCardList({
       style={{ left: position.left, top: position.top } as CSSProperties}
     >
       <div className="bf-soul-column">
+        <button type="button" className="bf-soul-all" draggable={!readOnly}
+          onClick={(event) => event.stopPropagation()}
+          onDragStart={(event) => {
+            event.stopPropagation();
+            if (readOnly) { event.preventDefault(); return; }
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", soulCards[0].instanceId);
+            onDragStartSoulCard(parentCard, soulCards[0], soulCards.map((card) => card.instanceId));
+          }}
+          onDragEnd={onDragEndSoulCard}>
+          全部（{soulCards.length}枚）
+        </button>
         {soulCards.map((soulCard) => {
           const card = cardMap.get(soulCard.cardId);
           if (!card) return null;

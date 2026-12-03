@@ -73,7 +73,7 @@ export const SINGLE_SOUL_DROPPABLE_ZONE_IDS: ReadonlySet<BattleZoneId> = new Set
 ]);
 
 export const MULTIPLE_SOUL_DROPPABLE_ZONE_IDS: ReadonlySet<BattleZoneId> =
-  new Set(["hand", "gauge", "drop", "deck", "resolution"]);
+  new Set(["hand", "gauge", "drop", "deck", "resolution", "center", "left", "right", "item", "set"]);
 
 type LocatedBattleCard = {
   playerId: BattlePlayerId;
@@ -737,6 +737,10 @@ export function moveCard(state: BattleState, input: MoveCardInput): BattleState 
     return state;
   }
 
+  if (isAreaStackZone(located.zoneId) && isAreaStackZone(input.toZone) && located.zoneId !== input.toZone) {
+    return placeCardInAreaSlot(state, input);
+  }
+
   const compositeId = getCompositeId(located.card);
   const handOpenActive =
     input.toZone === "hand" &&
@@ -889,6 +893,15 @@ export function stackCardOnAreaCard(
   if (target.zoneId !== input.toZone) return state;
   if (!canMoveFromZone(located.zoneId) || !canMoveToZone(input.toZone)) return state;
 
+  if (isAreaStackZone(located.zoneId) && located.zoneId !== input.toZone) {
+    if (located.playerId !== target.playerId) return state;
+    const targetStack = getAreaStacks(state.players[target.playerId].zones[input.toZone].cards)
+      .find((stack) => stack.cards.some((card) => card.instanceId === input.targetInstanceId));
+    if (!targetStack) return state;
+    return moveAreaGroupPreservingState(state, input.instanceId, input.toZone,
+      targetStack.stackId, targetStack.areaSlot);
+  }
+
   const compositeId = getCompositeId(located.card);
   if (compositeId && isAreaStackZone(located.zoneId)) {
     const sourceCards = state.players[located.playerId].zones[located.zoneId].cards;
@@ -1037,6 +1050,29 @@ export function stackCardWithTargetAsSoul(
   return nextState;
 }
 
+function moveAreaGroupPreservingState(
+  state: BattleState, instanceId: string, toZone: BattleZoneId,
+  stackId: string, areaSlot: BattleAreaSlot
+): BattleState {
+  const source = findBattleCard(state, instanceId);
+  if (!source || !isAreaStackZone(source.zoneId)) return state;
+  const group = getAreaStacks(state.players[source.playerId].zones[source.zoneId].cards)
+    .find((stack) => stack.cards.some((card) => card.instanceId === instanceId));
+  if (!group) return state;
+  const next = cloneBattleState(state);
+  const player = next.players[source.playerId];
+  const ids = new Set(group.cards.map((card) => card.instanceId));
+  const moving = player.zones[source.zoneId].cards.filter((card) => ids.has(card.instanceId));
+  player.zones[source.zoneId].cards = player.zones[source.zoneId].cards.filter((card) => !ids.has(card.instanceId));
+  const relocate = (card: BattleCard): BattleCard => ({
+    ...card, zoneId: toZone, soul: card.soul.map(relocate)
+  });
+  player.zones[toZone].cards.push(...moving.map((card) =>
+    withAreaStackData(relocate(card), stackId, areaSlot)
+  ));
+  return next;
+}
+
 export function placeCardInAreaSlot(
   state: BattleState,
   input: PlaceCardInAreaSlotInput
@@ -1051,6 +1087,13 @@ export function placeCardInAreaSlot(
   const targetCards = state.players[located.playerId].zones[input.toZone].cards;
   const areaStacks = getAreaStacks(targetCards);
   if (areaStacks.length >= getAreaStackLimit(state, input.toZone, located.playerId)) return state;
+
+  if (isAreaStackZone(located.zoneId) && located.zoneId !== input.toZone) {
+    const slot = getNextAreaSlot(state, input.toZone, areaStacks, located.playerId);
+    if (slot == null) return state;
+    return moveAreaGroupPreservingState(state, input.instanceId, input.toZone,
+      `area-stack:${input.toZone}:${input.instanceId}`, slot);
+  }
 
   const compositeId = getCompositeId(located.card);
   if (compositeId && isAreaStackZone(located.zoneId)) {
@@ -1518,6 +1561,21 @@ export function moveSoulCards(
     : parentSoul.filter((card) => requestedIds.has(card.instanceId));
   if (orderedSoulCards.length === 0) return state;
 
+  if (isAreaStackZone(input.toZone)) {
+    let next = state;
+    for (const card of orderedSoulCards) {
+      const moved = moveSoulCard(next, {
+        parentInstanceId: input.parentInstanceId,
+        soulInstanceId: card.instanceId,
+        toZone: input.toZone,
+        placeAsNewStack: true
+      });
+      if (moved === next) return state;
+      next = moved;
+    }
+    return next;
+  }
+
   const nextState = cloneBattleState(state);
   const parentCards =
     nextState.players[firstLocated.playerId].zones[firstLocated.parentZoneId].cards;
@@ -1677,9 +1735,12 @@ export function toggleCardOrientation(
   const card = nextState.players[located.playerId].zones[located.zoneId].cards[
     located.index
   ];
-  card.meta = {
-    ...card.meta,
-    isRested: !(card.meta.isRested === true)
+  nextState.players[located.playerId].zones[located.zoneId].cards[located.index] = {
+    ...card,
+    meta: {
+      ...card.meta,
+      isRested: !(card.meta.isRested === true)
+    }
   };
   return nextState;
 }

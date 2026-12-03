@@ -59,14 +59,14 @@ type BattleSidebarProps = {
   ) => void;
   onDragStartCard: (card: BattleCard, playerId: "self" | "opponent") => void;
   onDragEndCard: () => void;
-  onDragStartSoulCard: (parentCard: BattleCard, soulCard: BattleCard) => void;
+  onDragStartSoulCard: (parentCard: BattleCard, soulCard: BattleCard, instanceIds?: string[]) => void;
   onDragEndSoulCard: () => void;
   onContextMenuSoulCard: (
     parentCard: BattleCard,
     soulCard: BattleCard,
     event: MouseEvent<HTMLButtonElement>
   ) => void;
-  onDoubleClickFaceDownSoul: (parentCard: BattleCard, soulCard: BattleCard) => void;
+  onDoubleClickFaceDownSoul: (parentCard: BattleCard, soulCard: BattleCard, instanceIds?: string[]) => void;
   onDropCard: (zoneId: BattleZoneId, input?: BattleDropInput) => void;
 };
 
